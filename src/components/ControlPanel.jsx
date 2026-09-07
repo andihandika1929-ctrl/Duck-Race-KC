@@ -4,7 +4,6 @@ import {
   VolumeX,
   Tv,
   Maximize,
-  Minimize,
   Users,
   History,
   Play,
@@ -16,7 +15,6 @@ import {
   X,
   Plus,
   Minus,
-  Timer,
 } from 'lucide-react';
 
 export default function ControlPanel({
