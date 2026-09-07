@@ -4,6 +4,7 @@ export default function RaceCanvas({ simulation, isProjectorMode = false }) {
   const canvasRef = useRef(null);
   const cameraXRef = useRef(0);
   const ripplesRef = useRef([]);
+  const splashesRef = useRef([]);
   const waterTimeRef = useRef(0);
   const lastRenderTimeRef = useRef(performance.now());
 
@@ -47,31 +48,84 @@ export default function RaceCanvas({ simulation, isProjectorMode = false }) {
       }
       const camX = cameraXRef.current;
 
-      // 2. Update Ripples
-      if (simulation && simulation.isRunning) {
+      // 2. Update Ripples & Burst Splashes
+      const isRacing = simulation && simulation.isRunning;
+      if (simulation && simulation.ducks.length > 0) {
         simulation.ducks.forEach((duck) => {
-          duck.wakeCooldown -= dt;
-          if (duck.wakeCooldown <= 0 && duck.currentSpeed > 30) {
-            duck.wakeCooldown = duck.isTurbo ? 0.04 : 0.09;
-            if (ripplesRef.current.length < 100) {
-              ripplesRef.current.push({
-                x: duck.x - 14,
-                y: duck.y + Math.sin(duck.bobPhase) * 3 + 6,
-                radius: 4,
-                maxRadius: duck.isTurbo ? 32 : 22,
-                alpha: duck.isTurbo ? 0.8 : 0.45,
-              });
+          // Dynamic vertical float offset matching duck's mathematical wave
+          const baseFloat = Math.sin(now * 0.0032 + duck.index * 1.4) * 3.5;
+          const swimCadence = duck.isTurbo ? 0.022 : 0.014;
+          const swimBob = Math.sin(now * swimCadence + duck.index * 2.2) * (duck.isTurbo ? 4.5 : 2.6);
+          const currentDrawY = duck.y + (isRacing ? (baseFloat * 0.35 + swimBob) : baseFloat);
+
+          if (isRacing) {
+            duck.wakeCooldown -= dt;
+            if (duck.wakeCooldown <= 0 && duck.currentSpeed > 25) {
+              duck.wakeCooldown = duck.isTurbo ? 0.04 : 0.09;
+              if (ripplesRef.current.length < 120) {
+                ripplesRef.current.push({
+                  x: duck.x - 14,
+                  y: currentDrawY + 8,
+                  radius: 4,
+                  maxRadius: duck.isTurbo ? 34 : 22,
+                  alpha: duck.isTurbo ? 0.85 : 0.45,
+                });
+              }
+            }
+
+            // Splashes/Wakes ONLY behind racing ducks during their speed bursts
+            if (duck.isTurbo && splashesRef.current.length < 90) {
+              for (let s = 0; s < 2; s++) {
+                splashesRef.current.push({
+                  x: duck.x - 26 + (Math.random() - 0.5) * 8,
+                  y: currentDrawY + 8 + (Math.random() - 0.5) * 6,
+                  vx: -(130 + Math.random() * 90),
+                  vy: (Math.random() - 0.6) * 50,
+                  radius: 1.5 + Math.random() * 2.0,
+                  alpha: 0.85,
+                  color: Math.random() > 0.35 ? 'rgba(255, 255, 255,' : 'rgba(186, 230, 253,',
+                });
+              }
+            }
+          } else {
+            // Subtle ambient floating ripple ring every ~2.5s while idle
+            if (!duck.idleRippleTimer) duck.idleRippleTimer = Math.random() * 2.5;
+            duck.idleRippleTimer -= dt;
+            if (duck.idleRippleTimer <= 0) {
+              duck.idleRippleTimer = 2.2 + Math.random() * 1.5;
+              if (ripplesRef.current.length < 80) {
+                ripplesRef.current.push({
+                  x: duck.x,
+                  y: currentDrawY + 8,
+                  radius: 3,
+                  maxRadius: 18,
+                  alpha: 0.22,
+                });
+              }
             }
           }
         });
       }
 
+      // Update active ripples
       for (let i = ripplesRef.current.length - 1; i >= 0; i--) {
         const r = ripplesRef.current[i];
         r.radius += dt * 32;
         r.alpha -= dt * 0.85;
         if (r.alpha <= 0 || r.radius >= r.maxRadius) {
           ripplesRef.current.splice(i, 1);
+        }
+      }
+
+      // Update active speed burst splashes
+      for (let i = splashesRef.current.length - 1; i >= 0; i--) {
+        const sp = splashesRef.current[i];
+        sp.x += sp.vx * dt;
+        sp.y += sp.vy * dt;
+        sp.vy += dt * 80;
+        sp.alpha -= dt * 2.5;
+        if (sp.alpha <= 0) {
+          splashesRef.current.splice(i, 1);
         }
       }
 
@@ -185,6 +239,19 @@ export default function RaceCanvas({ simulation, isProjectorMode = false }) {
       });
       ctx.restore();
 
+      // 5b. Render Speed Burst Splashes
+      ctx.save();
+      splashesRef.current.forEach((sp) => {
+        const sx = sp.x - camX;
+        if (sx > -30 && sx < width + 30) {
+          ctx.fillStyle = `${sp.color} ${sp.alpha})`;
+          ctx.beginPath();
+          ctx.arc(sx, sp.y, sp.radius, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      });
+      ctx.restore();
+
       // 6. Render Finish Line
       if (simulation) {
         const finishX = simulation.trackDistance - camX;
@@ -236,16 +303,42 @@ export default function RaceCanvas({ simulation, isProjectorMode = false }) {
           const screenX = duck.x - camX;
           if (screenX < -120 || screenX > width + 120) return;
 
-          const bobOffset = Math.sin(duck.bobPhase) * 3;
+          // 1. Wobble/Float Effect (Base State):
+          // Subtle vertical oscillation using Math.sin(timestamp * frequency + duckIndex * phaseShift) * amplitude
+          const baseFloat = Math.sin(now * 0.0032 + duck.index * 1.4) * 3.5;
+          const floatTilt = Math.sin(now * 0.0025 + duck.index * 1.2) * 0.035; // gentle resting pitch
+
+          // 2. Active Swimming Effect (When racing):
+          const swimCadence = duck.isTurbo ? 0.022 : 0.014;
+          const swimBob = Math.sin(now * swimCadence + duck.index * 2.2) * (duck.isTurbo ? 4.5 : 2.6);
+          const bobOffset = isRacing ? (baseFloat * 0.35 + swimBob) : baseFloat;
           const drawY = duck.y + bobOffset;
+
+          // Body Rotation (Wiggle): rotate duck sprite horizontally (Z-axis) for left/right flipper power illusion
+          const wiggleAmplitude = duck.isTurbo ? 0.095 : 0.055;
+          const bodyWiggle = isRacing ? Math.sin(now * swimCadence + duck.index * 2.2) * wiggleAmplitude : floatTilt;
+          const totalRotation = duck.tilt + bodyWiggle;
+
+          // Speed-Based Stretch (Squash & Stretch): slightly squish vertically, stretch horizontally on bursts
+          let stretchX = 1.0;
+          let stretchY = 1.0;
+          if (isRacing && duck.isTurbo) {
+            const turboPulse = Math.sin(now * 0.03) * 0.025;
+            stretchX = 1.15 + turboPulse;
+            stretchY = 0.88 - turboPulse;
+          } else if (isRacing && duck.currentSpeed > 80) {
+            const speedRatio = Math.min(1.0, duck.currentSpeed / 260);
+            stretchX = 1.0 + speedRatio * 0.05;
+            stretchY = 1.0 - speedRatio * 0.04;
+          }
 
           const count = simulation.ducks.length;
           const scale = count > 15 ? Math.max(0.68, 1.0 - (count - 15) * 0.012) : 1.0;
 
           ctx.save();
           ctx.translate(screenX, drawY);
-          ctx.scale(scale, scale);
-          ctx.rotate(duck.tilt);
+          ctx.scale(scale * stretchX, scale * stretchY);
+          ctx.rotate(totalRotation);
 
           // Turbo flame
           if (duck.isTurbo) {
@@ -271,10 +364,10 @@ export default function RaceCanvas({ simulation, isProjectorMode = false }) {
             ctx.restore();
           }
 
-          // Water shadow
+          // Water shadow (scaled to match duck dimensions and depth)
           ctx.fillStyle = 'rgba(2, 44, 75, 0.4)';
           ctx.beginPath();
-          ctx.ellipse(-2, 14, 28, 9, 0, 0, Math.PI * 2);
+          ctx.ellipse(-2, 14, 28 * (duck.isTurbo ? 1.15 : 1.0), 9, 0, Math.PI * 2);
           ctx.fill();
 
           // Duck Body
@@ -304,10 +397,13 @@ export default function RaceCanvas({ simulation, isProjectorMode = false }) {
           ctx.quadraticCurveTo(-21, -6, -16, 0);
           ctx.fill();
 
-          // Wing
+          // Wing with dynamic swimming/floating cadence
           ctx.save();
           ctx.translate(-4, 0);
-          ctx.rotate(duck.wingAngle);
+          const currentWingAngle = isRacing
+            ? Math.sin(now * (duck.isTurbo ? 0.024 : 0.016) + duck.index * 1.8) * (duck.isTurbo ? 0.72 : 0.38)
+            : Math.sin(now * 0.002 + duck.index * 1.5) * 0.08;
+          ctx.rotate(currentWingAngle);
           ctx.fillStyle = p.accent;
           ctx.strokeStyle = p.shadow;
           ctx.lineWidth = 1.2;
