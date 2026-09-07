@@ -1,0 +1,323 @@
+/**
+ * Physics and Dynamic Comeback Simulation Engine for Office Duck Race.
+ */
+
+export const DUCK_PALETTES = [
+  { name: 'Classic Yellow', body: '#facc15', shadow: '#ca8a04', beak: '#f97316', accent: '#fef08a' },
+  { name: 'Electric Cyan',  body: '#06b6d4', shadow: '#0891b2', beak: '#f97316', accent: '#67e8f9' },
+  { name: 'Emerald Green',  body: '#10b981', shadow: '#059669', beak: '#fbbf24', accent: '#6ee7b7' },
+  { name: 'Hot Coral',      body: '#f43f5e', shadow: '#e11d48', beak: '#fbbf24', accent: '#fda4af' },
+  { name: 'Vibrant Purple', body: '#a855f7', shadow: '#9333ea', beak: '#f97316', accent: '#d8b4fe' },
+  { name: 'Neon Amber',     body: '#f59e0b', shadow: '#d97706', beak: '#dc2626', accent: '#fde68a' },
+  { name: 'Sky Azure',      body: '#3b82f6', shadow: '#2563eb', beak: '#f97316', accent: '#93c5fd' },
+  { name: 'Bubble Pink',    body: '#ec4899', shadow: '#db2777', beak: '#fbbf24', accent: '#f472b6' },
+  { name: 'Teal Lagoon',    body: '#14b8a6', shadow: '#0d9488', beak: '#f97316', accent: '#5eead4' },
+  { name: 'Bright Orange',  body: '#fb923c', shadow: '#ea580c', beak: '#ef4444', accent: '#fed7aa' },
+  { name: 'Lime Zest',      body: '#84cc16', shadow: '#65a30d', beak: '#f97316', accent: '#bef264' },
+  { name: 'Indigo Dream',   body: '#6366f1', shadow: '#4f46e5', beak: '#fbbf24', accent: '#a5b4fc' },
+];
+
+export const START_LINE_X = 260;
+
+export class Duck {
+  constructor(id, name, index, totalCount, canvasHeight) {
+    this.id = id;
+    this.name = name;
+    this.index = index;
+    this.palette = DUCK_PALETTES[index % DUCK_PALETTES.length];
+
+    this.x = START_LINE_X;
+    this.y = 0;
+    this.targetY = 0;
+    this.vy = 0;
+    this.currentSpeed = 0;
+    this.speedMultiplier = 1.0;
+
+    this.turboTime = 0;
+    this.stumbleTime = 0;
+    this.isTurbo = false;
+    this.isStumbling = false;
+
+    this.bobPhase = Math.random() * Math.PI * 2;
+    this.wingAngle = 0;
+    this.wingSpeed = 8 + Math.random() * 4;
+    this.tilt = 0;
+    this.wakeCooldown = 0;
+
+    this.rank = index + 1;
+    this.finished = false;
+    this.finishTime = null;
+
+    this.updateLane(index, totalCount, canvasHeight);
+    this.y = this.targetY;
+  }
+
+  updateLane(index, totalCount, canvasHeight) {
+    const h = Math.max(300, canvasHeight || (typeof window !== 'undefined' ? window.innerHeight : 600));
+    const topPadding = 95;
+    const bottomPadding = 95;
+    const usableHeight = Math.max(120, h - topPadding - bottomPadding);
+
+    if (totalCount <= 1) {
+      this.targetY = topPadding + usableHeight / 2;
+    } else {
+      const step = usableHeight / (totalCount - 1);
+      const jitterFactor = Math.min(step * 0.12, 4);
+      const jitter = Math.sin(index * 3.7) * jitterFactor;
+      this.targetY = topPadding + index * step + jitter;
+    }
+  }
+
+  triggerTurbo(duration = 1.2, power = 1.45) {
+    this.turboTime = duration;
+    this.speedMultiplier = power;
+    this.isTurbo = true;
+    this.isStumbling = false;
+    this.stumbleTime = 0;
+  }
+
+  triggerStumble(duration = 0.8) {
+    if (this.isTurbo) return;
+    this.stumbleTime = duration;
+    this.speedMultiplier = 0.72;
+    this.isStumbling = true;
+  }
+}
+
+export class RaceSimulation {
+  constructor({ trackDistance = 5460, duration = 20, onOvertake, onWinnerCrossed } = {}) {
+    this.startDistance = START_LINE_X;
+    this.trackDistance = trackDistance || 5460;
+    this.targetDuration = duration;
+    this.onOvertake = onOvertake || (() => {});
+    this.onWinnerCrossed = onWinnerCrossed || (() => {});
+
+    this.ducks = [];
+    this.elapsedTime = 0;
+    this.isRunning = false;
+    this.isFinished = false;
+    this.winner = null;
+
+    this.lastLeaderId = null;
+    this.turboCooldown = 0.8;
+  }
+
+  initRace(names, canvasHeight) {
+    this.ducks = [];
+    this.elapsedTime = 0;
+    this.isRunning = false;
+    this.isFinished = false;
+    this.winner = null;
+    this.lastLeaderId = null;
+    this.turboCooldown = 0.8;
+
+    const count = names.length;
+    this.ducks = names.map((name, i) => new Duck(i + 1, name, i, count, canvasHeight));
+    this.updateRankings();
+  }
+
+  start() {
+    this.isRunning = true;
+  }
+
+  update(dt, canvasHeight) {
+    if (!this.isRunning || this.ducks.length === 0) return;
+
+    const targetDur = Math.max(1, this.targetDuration || 15);
+    this.elapsedTime += dt;
+    const progress = Math.min(1.0, this.elapsedTime / targetDur);
+    const swimDistance = this.trackDistance - this.startDistance;
+    const nominalSpeed = swimDistance / targetDur;
+
+    // Leader tracking
+    const leader = this.ducks.reduce((prev, curr) => (curr.x > prev.x ? curr : prev), this.ducks[0]);
+    if (leader && leader.id !== this.lastLeaderId) {
+      if (this.lastLeaderId !== null) {
+        this.onOvertake(leader);
+      }
+      this.lastLeaderId = leader.id;
+    }
+
+    // Dynamic Comeback / Turbo evaluation scaled to duration
+    this.turboCooldown -= dt;
+    if (this.turboCooldown <= 0) {
+      const cooldownBase = Math.min(0.6, Math.max(0.2, targetDur * 0.05));
+      this.turboCooldown = cooldownBase + Math.random() * cooldownBase;
+      this._evaluateComeback(leader, progress, targetDur);
+    }
+
+    // Update ducks
+    const count = this.ducks.length;
+    for (let i = 0; i < count; i++) {
+      const duck = this.ducks[i];
+
+      // Update timers
+      if (duck.turboTime > 0) {
+        duck.turboTime -= dt;
+        if (duck.turboTime <= 0) {
+          duck.isTurbo = false;
+          duck.speedMultiplier = 1.0;
+        }
+      }
+      if (duck.stumbleTime > 0) {
+        duck.stumbleTime -= dt;
+        if (duck.stumbleTime <= 0) {
+          duck.isStumbling = false;
+          duck.speedMultiplier = 1.0;
+        }
+      }
+
+      // Swimming stroke wave oscillation
+      const strokeWave = Math.sin(this.elapsedTime * 4.5 + duck.id * 1.8) * 0.12;
+
+      // Trailing duck slipstream boost (up to +25%)
+      let slipstream = 0;
+      if (leader && duck !== leader) {
+        const behindDist = Math.max(0, leader.x - duck.x);
+        slipstream = Math.min(0.25, (behindDist / 750) * 0.22);
+      }
+
+      // Late race climax variance
+      let climax = 0;
+      if (progress > 0.8) {
+        climax = Math.sin(duck.id * 5.2 + this.elapsedTime * 6) * 0.14;
+      }
+
+      const totalMult = duck.speedMultiplier + strokeWave + slipstream + climax;
+      const timingCorrection = this._computeTimingCorrection(leader, progress, nominalSpeed);
+
+      duck.currentSpeed = Math.max(nominalSpeed * 0.4, nominalSpeed * totalMult * timingCorrection);
+      duck.x += duck.currentSpeed * dt;
+
+      // Vertical lane separation physics
+      this._applyLaneRepulsion(duck, canvasHeight, dt);
+
+      // Visual animations
+      duck.bobPhase += dt * (3 + duck.currentSpeed / 80);
+      duck.wingAngle = Math.sin(this.elapsedTime * duck.wingSpeed) * (duck.isTurbo ? 0.7 : 0.35);
+      duck.tilt = (duck.vy / 180) * 0.3 + (duck.isTurbo ? 0.08 : 0);
+
+      // Check finish line
+      if (duck.x >= this.trackDistance && !duck.finished) {
+        duck.finished = true;
+        duck.finishTime = this.elapsedTime;
+        if (!this.winner) {
+          this.winner = duck;
+          this.isFinished = true;
+          this.onWinnerCrossed(duck);
+        }
+      }
+    }
+
+    this.updateRankings();
+
+    // Absolute fallback: enforce winner if targetDuration exceeded
+    if (this.elapsedTime >= targetDur && !this.winner) {
+      const top = this.ducks[0];
+      top.x = this.trackDistance;
+      top.finished = true;
+      top.finishTime = this.elapsedTime;
+      this.winner = top;
+      this.isFinished = true;
+      this.onWinnerCrossed(top);
+    }
+  }
+
+  _evaluateComeback(leader, progress, targetDur = 20) {
+    if (progress >= 0.96) return;
+
+    const turboDur = Math.min(1.2, Math.max(0.3, targetDur * 0.07));
+    const stumbleDur = Math.min(0.8, Math.max(0.2, targetDur * 0.04));
+
+    this.ducks.forEach((duck) => {
+      if (duck === leader) {
+        // Leader occasionally encounters mild water eddy
+        if (Math.random() < 0.15 && !duck.isTurbo) {
+          duck.triggerStumble(stumbleDur);
+        }
+      } else {
+        // Trailing ducks have increasing boost probability
+        const distBehind = leader ? leader.x - duck.x : 0;
+        const burstProb = 0.18 + Math.min(0.35, distBehind / 800);
+        if (Math.random() < burstProb && !duck.isTurbo && !duck.isStumbling) {
+          duck.triggerTurbo(turboDur, 1.45 + Math.random() * 0.25);
+        }
+      }
+    });
+  }
+
+  _applyLaneRepulsion(duck, canvasHeight, dt) {
+    const h = Math.max(300, canvasHeight || (typeof window !== 'undefined' ? window.innerHeight : 600));
+    const topPadding = 95;
+    const bottomPadding = 95;
+    const usable = Math.max(100, h - topPadding - bottomPadding);
+    const count = this.ducks.length;
+    if (count <= 1) return;
+
+    const step = usable / (count - 1);
+    const minSep = Math.max(6, Math.min(36, step * 0.75));
+
+    let repulse = 0;
+    for (let i = 0; i < count; i++) {
+      const other = this.ducks[i];
+      if (other === duck) continue;
+
+      const dx = Math.abs(duck.x - other.x);
+      if (dx < 60) {
+        const dy = duck.y - other.y;
+        const dist = Math.abs(dy);
+        if (dist < minSep && dist > 0.001) {
+          const strength = (minSep - dist) / minSep;
+          repulse += (dy > 0 ? 1 : -1) * strength * 70;
+        }
+      }
+    }
+
+    const returnForce = (duck.targetY - duck.y) * 4.0;
+    duck.vy = returnForce + repulse;
+    duck.y += duck.vy * dt;
+
+    // Constrain within safe river area
+    duck.y = Math.max(topPadding - 10, Math.min(h - bottomPadding + 10, duck.y));
+  }
+
+  _computeTimingCorrection(leader, progress, nominalSpeed) {
+    if (!leader) return 1.0;
+    const totalSwim = this.trackDistance - this.startDistance;
+    const expected = this.startDistance + totalSwim * progress;
+    const actual = leader.x;
+    const diff = expected - actual;
+    const correction = 1.0 + (diff / Math.max(50, nominalSpeed * 2.0));
+    return Math.max(0.75, Math.min(1.35, correction));
+  }
+
+  updateRankings() {
+    this.ducks.sort((a, b) => b.x - a.x);
+    this.ducks.forEach((d, idx) => {
+      d.rank = idx + 1;
+    });
+  }
+
+  reset() {
+    this.elapsedTime = 0;
+    this.isRunning = false;
+    this.isFinished = false;
+    this.winner = null;
+    this.lastLeaderId = null;
+
+    this.ducks.forEach((duck, i) => {
+      duck.x = this.startDistance;
+      duck.y = duck.targetY;
+      duck.vy = 0;
+      duck.currentSpeed = 0;
+      duck.speedMultiplier = 1.0;
+      duck.turboTime = 0;
+      duck.stumbleTime = 0;
+      duck.isTurbo = false;
+      duck.isStumbling = false;
+      duck.finished = false;
+      duck.finishTime = null;
+      duck.rank = i + 1;
+    });
+  }
+}

@@ -1,0 +1,186 @@
+import { useState, useRef, useCallback, useEffect } from 'react';
+import { RaceSimulation } from '../services/physicsEngine.js';
+
+export function useDuckRace({ audio, onWinner, duration = 20 }) {
+  const [raceState, setRaceState] = useState('IDLE'); // 'IDLE' | 'COUNTDOWN' | 'RACING' | 'FINISHED'
+  const [countdownNum, setCountdownNum] = useState(null);
+  const [winner, setWinner] = useState(null);
+
+  const simulationRef = useRef(null);
+  const countdownTimerRef = useRef(null);
+  const animationFrameRef = useRef(null);
+  const lastTimeRef = useRef(performance.now());
+  const canvasHeightRef = useRef(typeof window !== 'undefined' ? window.innerHeight : 600);
+
+  // Initialize simulation
+  if (!simulationRef.current) {
+    simulationRef.current = new RaceSimulation({
+      trackDistance: 5200,
+      duration,
+      onOvertake: (leadDuck) => {
+        try {
+          audio.playQuack(1.0 + (leadDuck.id % 5) * 0.05);
+        } catch (_) {}
+      },
+      onWinnerCrossed: (winningDuck) => {
+        setWinner(winningDuck);
+        setRaceState('FINISHED');
+        try {
+          audio.stopAmbience();
+          audio.playVictoryFanfare();
+        } catch (_) {}
+        if (onWinner) onWinner(winningDuck);
+      },
+    });
+  }
+
+  // Sync target duration
+  useEffect(() => {
+    if (simulationRef.current) {
+      simulationRef.current.targetDuration = duration;
+    }
+  }, [duration]);
+
+  // Keep canvas height updated on resize & re-align lanes if idle
+  useEffect(() => {
+    const onResize = () => {
+      canvasHeightRef.current = window.innerHeight;
+      if (simulationRef.current && !simulationRef.current.isRunning) {
+        const ducks = simulationRef.current.ducks;
+        ducks.forEach((d, i) => {
+          d.updateLane(i, ducks.length, window.innerHeight);
+          d.y = d.targetY;
+        });
+      }
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  const setupDucks = useCallback((names, height) => {
+    if (height) canvasHeightRef.current = height;
+    simulationRef.current.initRace(names, canvasHeightRef.current);
+  }, []);
+
+  // Safe countdown runner that cannot be cancelled by rAF re-renders
+  const startCountdown = useCallback((participants) => {
+    if (participants.length < 2) {
+      alert('Please add at least 2 participants to start the race!');
+      return false;
+    }
+    if (raceState !== 'IDLE') return false;
+
+    // Clear any existing timer
+    if (countdownTimerRef.current) {
+      clearInterval(countdownTimerRef.current);
+      countdownTimerRef.current = null;
+    }
+
+    // 1. Synchronously trigger audio resume inside user event callstack
+    try {
+      audio.initAudio();
+    } catch (_) {}
+
+    // 2. Set State to COUNTDOWN
+    setRaceState('COUNTDOWN');
+    setWinner(null);
+
+    let count = 3;
+    setCountdownNum(count);
+    try {
+      audio.playCountdownBeep(count);
+    } catch (_) {}
+
+    // 3. Reliable Interval from 3 -> 2 -> 1 -> GO! -> RACING
+    countdownTimerRef.current = setInterval(() => {
+      count--;
+      if (count > 0) {
+        setCountdownNum(count);
+        try {
+          audio.playCountdownBeep(count);
+        } catch (_) {}
+      } else if (count === 0) {
+        setCountdownNum('GO!');
+        try {
+          audio.playStartWhistle();
+        } catch (_) {}
+      } else {
+        // Clear interval and start race
+        if (countdownTimerRef.current) {
+          clearInterval(countdownTimerRef.current);
+          countdownTimerRef.current = null;
+        }
+        setCountdownNum(null);
+        setRaceState('RACING');
+        simulationRef.current.start();
+        try {
+          audio.startAmbience();
+        } catch (_) {}
+      }
+    }, 900);
+
+    return true;
+  }, [raceState, audio]);
+
+  const resetRace = useCallback(() => {
+    if (countdownTimerRef.current) {
+      clearInterval(countdownTimerRef.current);
+      countdownTimerRef.current = null;
+    }
+    setRaceState('IDLE');
+    setCountdownNum(null);
+    setWinner(null);
+    try {
+      audio.stopAmbience();
+    } catch (_) {}
+    simulationRef.current.reset();
+  }, [audio]);
+
+  // Clean up countdown timer ONLY on component unmount
+  useEffect(() => {
+    return () => {
+      if (countdownTimerRef.current) {
+        clearInterval(countdownTimerRef.current);
+        countdownTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  // Main 60 FPS update loop
+  useEffect(() => {
+    const loop = (timestamp) => {
+      const dt = Math.min(0.1, (timestamp - lastTimeRef.current) / 1000);
+      lastTimeRef.current = timestamp;
+
+      if (raceState === 'RACING') {
+        simulationRef.current.update(dt, canvasHeightRef.current);
+        try {
+          const progress = simulationRef.current.elapsedTime / simulationRef.current.targetDuration;
+          audio.updateAmbience(progress, 1.2);
+        } catch (_) {}
+      }
+
+      animationFrameRef.current = requestAnimationFrame(loop);
+    };
+
+    lastTimeRef.current = performance.now();
+    animationFrameRef.current = requestAnimationFrame(loop);
+
+    return () => {
+      if (animationFrameRef.current) {
+        cancelAnimationFrame(animationFrameRef.current);
+      }
+      // Note: countdownTimerRef is deliberately NOT cleared here!
+    };
+  }, [raceState, audio]);
+
+  return {
+    raceState,
+    countdownNum,
+    winner,
+    simulation: simulationRef.current,
+    setupDucks,
+    startCountdown,
+    resetRace,
+  };
+}
