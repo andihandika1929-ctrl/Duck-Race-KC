@@ -23,10 +23,10 @@ export class Duck {
   constructor(id, name, index, totalCount, canvasHeight) {
     this.id = id;
     this.name = name;
-    this.index = index;
-    this.palette = DUCK_PALETTES[index % DUCK_PALETTES.length];
+    this.index = typeof index === 'number' && !isNaN(index) ? index : 0;
+    this.palette = DUCK_PALETTES[this.index % DUCK_PALETTES.length];
 
-    this.x = START_LINE_X;
+    this.x = typeof START_LINE_X === 'number' && isFinite(START_LINE_X) ? START_LINE_X : 260;
     this.y = 0;
     this.targetY = 0;
     this.vy = 0;
@@ -44,27 +44,37 @@ export class Duck {
     this.tilt = 0;
     this.wakeCooldown = 0;
 
-    this.rank = index + 1;
+    this.rank = this.index + 1;
     this.finished = false;
     this.finishTime = null;
 
-    this.updateLane(index, totalCount, canvasHeight);
-    this.y = this.targetY;
+    this.updateLane(this.index, totalCount, canvasHeight);
+    this.y = isFinite(this.targetY) ? this.targetY : 150;
   }
 
   updateLane(index, totalCount, canvasHeight) {
-    const h = Math.max(300, canvasHeight || (typeof window !== 'undefined' ? window.innerHeight : 600));
+    const rawH = typeof canvasHeight === 'number' && isFinite(canvasHeight) && canvasHeight > 0
+      ? canvasHeight
+      : (typeof window !== 'undefined' ? window.innerHeight : 600);
+    const h = Math.max(300, rawH);
     const topPadding = 95;
     const bottomPadding = 95;
     const usableHeight = Math.max(120, h - topPadding - bottomPadding);
 
-    if (totalCount <= 1) {
+    const safeCount = typeof totalCount === 'number' && isFinite(totalCount) && totalCount > 0 ? totalCount : 1;
+    const safeIndex = typeof index === 'number' && isFinite(index) ? index : 0;
+
+    if (safeCount <= 1) {
       this.targetY = topPadding + usableHeight / 2;
     } else {
-      const step = usableHeight / (totalCount - 1);
+      const step = usableHeight / (safeCount - 1);
       const jitterFactor = Math.min(step * 0.12, 4);
-      const jitter = Math.sin(index * 3.7) * jitterFactor;
-      this.targetY = topPadding + index * step + jitter;
+      const jitter = Math.sin(safeIndex * 3.7) * jitterFactor;
+      this.targetY = topPadding + safeIndex * step + jitter;
+    }
+
+    if (!isFinite(this.targetY)) {
+      this.targetY = topPadding + usableHeight / 2;
     }
   }
 
@@ -247,7 +257,10 @@ export class RaceSimulation {
   }
 
   _applyLaneRepulsion(duck, canvasHeight, dt) {
-    const h = Math.max(300, canvasHeight || (typeof window !== 'undefined' ? window.innerHeight : 600));
+    const rawH = typeof canvasHeight === 'number' && isFinite(canvasHeight) && canvasHeight > 0
+      ? canvasHeight
+      : (typeof window !== 'undefined' ? window.innerHeight : 600);
+    const h = Math.max(300, rawH);
     const topPadding = 95;
     const bottomPadding = 95;
     const usable = Math.max(100, h - topPadding - bottomPadding);
@@ -275,10 +288,15 @@ export class RaceSimulation {
 
     const returnForce = (duck.targetY - duck.y) * 4.0;
     duck.vy = returnForce + repulse;
-    duck.y += duck.vy * dt;
+    if (isFinite(duck.vy) && isFinite(dt)) {
+      duck.y += duck.vy * dt;
+    }
 
     // Constrain within safe river area
     duck.y = Math.max(topPadding - 10, Math.min(h - bottomPadding + 10, duck.y));
+    if (!isFinite(duck.y)) {
+      duck.y = duck.targetY || (h / 2);
+    }
   }
 
   _computeTimingCorrection(leader, progress, nominalSpeed) {

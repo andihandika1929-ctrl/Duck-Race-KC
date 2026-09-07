@@ -7,6 +7,7 @@ export default function RaceCanvas({ simulation, isProjectorMode = false }) {
   const splashesRef = useRef([]);
   const waterTimeRef = useRef(0);
   const lastRenderTimeRef = useRef(performance.now());
+  const lastLoggedCountRef = useRef(-1);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -31,40 +32,82 @@ export default function RaceCanvas({ simulation, isProjectorMode = false }) {
 
     // Render loop
     const render = (now) => {
-      const dt = Math.min(0.1, (now - lastRenderTimeRef.current) / 1000);
-      lastRenderTimeRef.current = now;
+      // Safe timestamp evaluation
+      const safeNow = (typeof now === 'number' && !isNaN(now) && isFinite(now) && now > 0)
+        ? now
+        : performance.now();
+      const prevTime = (typeof lastRenderTimeRef.current === 'number' && !isNaN(lastRenderTimeRef.current) && isFinite(lastRenderTimeRef.current))
+        ? lastRenderTimeRef.current
+        : safeNow;
+      const dt = Math.min(0.1, Math.max(0.0001, (safeNow - prevTime) / 1000));
+      lastRenderTimeRef.current = safeNow;
+
+      if (isNaN(waterTimeRef.current) || !isFinite(waterTimeRef.current)) {
+        waterTimeRef.current = 0;
+      }
       waterTimeRef.current += dt;
 
-      const width = window.innerWidth;
-      const height = window.innerHeight;
+      const width = (typeof window !== 'undefined' && window.innerWidth) ? window.innerWidth : (canvas.width || 800);
+      const height = (typeof window !== 'undefined' && window.innerHeight) ? window.innerHeight : (canvas.height || 600);
 
-      // 1. Update Camera
-      if (simulation && simulation.ducks.length > 0) {
-        const leader = simulation.ducks.reduce((prev, curr) => (curr.x > prev.x ? curr : prev), simulation.ducks[0]);
-        const targetCamX = Math.max(0, leader.x - width * 0.42);
-        cameraXRef.current += (targetCamX - cameraXRef.current) * Math.min(1.0, dt * 5.0);
+      // Console confirmation of roster and active ducks count
+      if (simulation && Array.isArray(simulation.ducks)) {
+        if (simulation.ducks.length !== lastLoggedCountRef.current) {
+          lastLoggedCountRef.current = simulation.ducks.length;
+          console.log(`[RaceCanvas] Active ducks initialized: ${simulation.ducks.length} racers present at start line.`);
+        }
+      }
+
+      // 1. Update Camera (guaranteed safe against NaN / undefined)
+      if (typeof cameraXRef.current !== 'number' || isNaN(cameraXRef.current) || !isFinite(cameraXRef.current)) {
+        cameraXRef.current = 0;
+      }
+
+      if (simulation && Array.isArray(simulation.ducks) && simulation.ducks.length > 0) {
+        const leader = simulation.ducks.reduce((prev, curr) => {
+          const px = (prev && typeof prev.x === 'number' && isFinite(prev.x)) ? prev.x : -Infinity;
+          const cx = (curr && typeof curr.x === 'number' && isFinite(curr.x)) ? curr.x : -Infinity;
+          return cx > px ? curr : prev;
+        }, simulation.ducks[0]);
+
+        const leaderX = (leader && typeof leader.x === 'number' && isFinite(leader.x))
+          ? leader.x
+          : (simulation.startDistance || 260);
+        const targetCamX = Math.max(0, leaderX - width * 0.42);
+        const camSmoothing = Math.min(1.0, Math.max(0, dt * 5.0));
+        cameraXRef.current += (targetCamX - cameraXRef.current) * camSmoothing;
       } else {
+        cameraXRef.current = 0;
+      }
+
+      if (isNaN(cameraXRef.current) || !isFinite(cameraXRef.current)) {
         cameraXRef.current = 0;
       }
       const camX = cameraXRef.current;
 
       // 2. Update Ripples & Burst Splashes
-      const isRacing = simulation && simulation.isRunning;
-      if (simulation && simulation.ducks.length > 0) {
+      const isRacing = Boolean(simulation && simulation.isRunning);
+      if (simulation && Array.isArray(simulation.ducks) && simulation.ducks.length > 0) {
         simulation.ducks.forEach((duck) => {
+          if (!duck) return;
+          const duckIdx = typeof duck.index === 'number' && isFinite(duck.index) ? duck.index : 0;
+          const rawDuckX = typeof duck.x === 'number' && isFinite(duck.x) ? duck.x : (simulation.startDistance || 260);
+          const rawDuckY = typeof duck.y === 'number' && isFinite(duck.y) ? duck.y : (duck.targetY || (height / 2));
+
           // Dynamic vertical float offset matching duck's mathematical wave
-          const baseFloat = Math.sin(now * 0.0032 + duck.index * 1.4) * 3.5;
+          const baseFloat = Math.sin(safeNow * 0.0032 + duckIdx * 1.4) * 3.5;
           const swimCadence = duck.isTurbo ? 0.022 : 0.014;
-          const swimBob = Math.sin(now * swimCadence + duck.index * 2.2) * (duck.isTurbo ? 4.5 : 2.6);
-          const currentDrawY = duck.y + (isRacing ? (baseFloat * 0.35 + swimBob) : baseFloat);
+          const swimBob = Math.sin(safeNow * swimCadence + duckIdx * 2.2) * (duck.isTurbo ? 4.5 : 2.6);
+          const currentDrawY = rawDuckY + (isRacing ? (baseFloat * 0.35 + swimBob) : baseFloat);
 
           if (isRacing) {
-            duck.wakeCooldown -= dt;
-            if (duck.wakeCooldown <= 0 && duck.currentSpeed > 25) {
+            duck.wakeCooldown = (typeof duck.wakeCooldown === 'number' && isFinite(duck.wakeCooldown)) ? duck.wakeCooldown - dt : 0;
+            const curSpeed = typeof duck.currentSpeed === 'number' && isFinite(duck.currentSpeed) ? duck.currentSpeed : 0;
+            if (duck.wakeCooldown <= 0 && curSpeed > 25) {
               duck.wakeCooldown = duck.isTurbo ? 0.04 : 0.09;
               if (ripplesRef.current.length < 120) {
                 ripplesRef.current.push({
-                  x: duck.x - 14,
+                  x: rawDuckX - 14,
                   y: currentDrawY + 8,
                   radius: 4,
                   maxRadius: duck.isTurbo ? 34 : 22,
@@ -77,7 +120,7 @@ export default function RaceCanvas({ simulation, isProjectorMode = false }) {
             if (duck.isTurbo && splashesRef.current.length < 90) {
               for (let s = 0; s < 2; s++) {
                 splashesRef.current.push({
-                  x: duck.x - 26 + (Math.random() - 0.5) * 8,
+                  x: rawDuckX - 26 + (Math.random() - 0.5) * 8,
                   y: currentDrawY + 8 + (Math.random() - 0.5) * 6,
                   vx: -(130 + Math.random() * 90),
                   vy: (Math.random() - 0.6) * 50,
@@ -89,13 +132,13 @@ export default function RaceCanvas({ simulation, isProjectorMode = false }) {
             }
           } else {
             // Subtle ambient floating ripple ring every ~2.5s while idle
-            if (!duck.idleRippleTimer) duck.idleRippleTimer = Math.random() * 2.5;
+            if (!duck.idleRippleTimer || !isFinite(duck.idleRippleTimer)) duck.idleRippleTimer = Math.random() * 2.5;
             duck.idleRippleTimer -= dt;
             if (duck.idleRippleTimer <= 0) {
               duck.idleRippleTimer = 2.2 + Math.random() * 1.5;
               if (ripplesRef.current.length < 80) {
                 ripplesRef.current.push({
-                  x: duck.x,
+                  x: rawDuckX,
                   y: currentDrawY + 8,
                   radius: 3,
                   maxRadius: 18,
@@ -183,35 +226,36 @@ export default function RaceCanvas({ simulation, isProjectorMode = false }) {
       ctx.fillRect(0, height - bankHeight, width, bankHeight);
 
       // Start Line
-      if (simulation && simulation.startDistance) {
-        const startX = simulation.startDistance - camX;
-        if (startX > -100 && startX < width + 100) {
-          ctx.save();
-          ctx.setLineDash([6, 6]);
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
-          ctx.lineWidth = 2.5;
-          ctx.beginPath();
-          ctx.moveTo(startX, 35);
-          ctx.lineTo(startX, height - 35);
-          ctx.stroke();
+      const startLineDist = (simulation && typeof simulation.startDistance === 'number' && isFinite(simulation.startDistance))
+        ? simulation.startDistance
+        : 260;
+      const startX = startLineDist - camX;
+      if (isFinite(startX) && startX > -100 && startX < width + 100) {
+        ctx.save();
+        ctx.setLineDash([6, 6]);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(startX, 35);
+        ctx.lineTo(startX, height - 35);
+        ctx.stroke();
 
-          ctx.setLineDash([]);
-          ctx.font = '800 12px system-ui';
-          ctx.fillStyle = '#facc15';
-          ctx.textAlign = 'center';
-          ctx.fillText('START', startX, 52);
-          ctx.restore();
-        }
+        ctx.setLineDash([]);
+        ctx.font = '800 12px system-ui';
+        ctx.fillStyle = '#facc15';
+        ctx.textAlign = 'center';
+        ctx.fillText('START', startX, 52);
+        ctx.restore();
       }
 
       // Milestones
-      if (simulation) {
+      if (simulation && typeof simulation.trackDistance === 'number' && isFinite(simulation.trackDistance)) {
         ctx.save();
         ctx.font = '600 11px system-ui';
         ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
         for (let dist = 1000; dist < simulation.trackDistance; dist += 1000) {
           const sx = dist - camX;
-          if (sx > -100 && sx < width + 100) {
+          if (isFinite(sx) && sx > -100 && sx < width + 100) {
             ctx.setLineDash([4, 6]);
             ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
             ctx.beginPath();
@@ -297,190 +341,223 @@ export default function RaceCanvas({ simulation, isProjectorMode = false }) {
       }
 
       // 7. Render Ducks sorted by Y
-      if (simulation && simulation.ducks.length > 0) {
-        const sortedDucks = [...simulation.ducks].sort((a, b) => a.y - b.y);
+      if (simulation && Array.isArray(simulation.ducks) && simulation.ducks.length > 0) {
+        const sortedDucks = [...simulation.ducks].sort((a, b) => (a.y || 0) - (b.y || 0));
+        const count = simulation.ducks.length;
+        const baseScale = count > 15 ? Math.max(0.68, 1.0 - (count - 15) * 0.012) : 1.0;
+
         sortedDucks.forEach((duck) => {
-          const screenX = duck.x - camX;
-          if (screenX < -120 || screenX > width + 120) return;
+          if (!duck) return;
+
+          const duckIdx = typeof duck.index === 'number' && isFinite(duck.index) ? duck.index : 0;
+          const rawDuckX = typeof duck.x === 'number' && isFinite(duck.x) ? duck.x : startLineDist;
+          const rawDuckY = typeof duck.y === 'number' && isFinite(duck.y) ? duck.y : (duck.targetY || (height / 2));
+
+          const screenX = rawDuckX - camX;
+          if (!isFinite(screenX) || screenX < -150 || screenX > width + 150) return;
 
           // 1. Wobble/Float Effect (Base State):
-          // Subtle vertical oscillation using Math.sin(timestamp * frequency + duckIndex * phaseShift) * amplitude
-          const baseFloat = Math.sin(now * 0.0032 + duck.index * 1.4) * 3.5;
-          const floatTilt = Math.sin(now * 0.0025 + duck.index * 1.2) * 0.035; // gentle resting pitch
+          const baseFloat = Math.sin(safeNow * 0.0032 + duckIdx * 1.4) * 3.5;
+          const floatTilt = Math.sin(safeNow * 0.0025 + duckIdx * 1.2) * 0.035;
 
           // 2. Active Swimming Effect (When racing):
           const swimCadence = duck.isTurbo ? 0.022 : 0.014;
-          const swimBob = Math.sin(now * swimCadence + duck.index * 2.2) * (duck.isTurbo ? 4.5 : 2.6);
+          const swimBob = Math.sin(safeNow * swimCadence + duckIdx * 2.2) * (duck.isTurbo ? 4.5 : 2.6);
           const bobOffset = isRacing ? (baseFloat * 0.35 + swimBob) : baseFloat;
-          const drawY = duck.y + bobOffset;
+          const drawY = rawDuckY + (isFinite(bobOffset) ? bobOffset : 0);
 
-          // Body Rotation (Wiggle): rotate duck sprite horizontally (Z-axis) for left/right flipper power illusion
+          if (!isFinite(drawY)) return;
+
+          // Body Rotation (Wiggle):
           const wiggleAmplitude = duck.isTurbo ? 0.095 : 0.055;
-          const bodyWiggle = isRacing ? Math.sin(now * swimCadence + duck.index * 2.2) * wiggleAmplitude : floatTilt;
-          const totalRotation = duck.tilt + bodyWiggle;
+          const bodyWiggle = isRacing ? Math.sin(safeNow * swimCadence + duckIdx * 2.2) * wiggleAmplitude : floatTilt;
+          const rawTilt = typeof duck.tilt === 'number' && isFinite(duck.tilt) ? duck.tilt : 0;
+          const totalRotation = rawTilt + (isFinite(bodyWiggle) ? bodyWiggle : 0);
 
-          // Speed-Based Stretch (Squash & Stretch): slightly squish vertically, stretch horizontally on bursts
+          // Speed-Based Stretch (Squash & Stretch):
           let stretchX = 1.0;
           let stretchY = 1.0;
+          const curSpeed = typeof duck.currentSpeed === 'number' && isFinite(duck.currentSpeed) ? duck.currentSpeed : 0;
           if (isRacing && duck.isTurbo) {
-            const turboPulse = Math.sin(now * 0.03) * 0.025;
+            const turboPulse = Math.sin(safeNow * 0.03) * 0.025;
             stretchX = 1.15 + turboPulse;
             stretchY = 0.88 - turboPulse;
-          } else if (isRacing && duck.currentSpeed > 80) {
-            const speedRatio = Math.min(1.0, duck.currentSpeed / 260);
+          } else if (isRacing && curSpeed > 80) {
+            const speedRatio = Math.min(1.0, curSpeed / 260);
             stretchX = 1.0 + speedRatio * 0.05;
             stretchY = 1.0 - speedRatio * 0.04;
           }
 
-          const count = simulation.ducks.length;
-          const scale = count > 15 ? Math.max(0.68, 1.0 - (count - 15) * 0.012) : 1.0;
+          const scaleX = baseScale * (isFinite(stretchX) ? stretchX : 1.0);
+          const scaleY = baseScale * (isFinite(stretchY) ? stretchY : 1.0);
 
-          ctx.save();
-          ctx.translate(screenX, drawY);
-          ctx.scale(scale * stretchX, scale * stretchY);
-          ctx.rotate(totalRotation);
-
-          // Turbo flame
-          if (duck.isTurbo) {
+          // Render 2D Vector Duck with fallback protection
+          try {
             ctx.save();
-            ctx.strokeStyle = '#facc15';
-            ctx.lineWidth = 2.5;
-            ctx.setLineDash([8, 6]);
-            ctx.beginPath();
-            ctx.moveTo(-35, -5);
-            ctx.lineTo(-65, -5);
-            ctx.moveTo(-32, 5);
-            ctx.lineTo(-58, 5);
-            ctx.stroke();
+            ctx.translate(screenX, drawY);
+            ctx.scale(scaleX, scaleY);
+            ctx.rotate(isFinite(totalRotation) ? totalRotation : 0);
 
-            const flameGrad = ctx.createRadialGradient(-26, 6, 2, -36, 6, 18);
-            flameGrad.addColorStop(0, '#fef08a');
-            flameGrad.addColorStop(0.5, '#f97316');
-            flameGrad.addColorStop(1, 'rgba(239, 68, 68, 0)');
-            ctx.fillStyle = flameGrad;
+            // Turbo flame
+            if (duck.isTurbo) {
+              ctx.save();
+              ctx.strokeStyle = '#facc15';
+              ctx.lineWidth = 2.5;
+              ctx.setLineDash([8, 6]);
+              ctx.beginPath();
+              ctx.moveTo(-35, -5);
+              ctx.lineTo(-65, -5);
+              ctx.moveTo(-32, 5);
+              ctx.lineTo(-58, 5);
+              ctx.stroke();
+
+              const flameGrad = ctx.createRadialGradient(-26, 6, 2, -36, 6, 18);
+              flameGrad.addColorStop(0, '#fef08a');
+              flameGrad.addColorStop(0.5, '#f97316');
+              flameGrad.addColorStop(1, 'rgba(239, 68, 68, 0)');
+              ctx.fillStyle = flameGrad;
+              ctx.beginPath();
+              ctx.ellipse(-30, 6, 16, 7, 0, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.restore();
+            }
+
+            // Water shadow
+            ctx.fillStyle = 'rgba(2, 44, 75, 0.4)';
             ctx.beginPath();
-            ctx.ellipse(-30, 6, 16, 7, 0, 0, Math.PI * 2);
+            ctx.ellipse(-2, 14, 28 * (duck.isTurbo ? 1.15 : 1.0), 9, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Duck Body
+            const p = duck.palette || { body: '#facc15', shadow: '#ca8a04', beak: '#f97316', accent: '#fef08a' };
+            ctx.fillStyle = p.body;
+            ctx.beginPath();
+            ctx.moveTo(-22, 6);
+            ctx.bezierCurveTo(-26, -2, -18, -12, 4, -10);
+            ctx.bezierCurveTo(18, -8, 24, 2, 20, 14);
+            ctx.bezierCurveTo(12, 19, -14, 18, -22, 6);
+            ctx.closePath();
+            ctx.fill();
+
+            // Body shadow
+            ctx.fillStyle = p.shadow;
+            ctx.beginPath();
+            ctx.moveTo(-20, 10);
+            ctx.bezierCurveTo(-10, 17, 10, 17, 18, 12);
+            ctx.bezierCurveTo(12, 18, -12, 18, -20, 10);
+            ctx.fill();
+
+            // Tail feather
+            ctx.fillStyle = p.accent;
+            ctx.beginPath();
+            ctx.moveTo(-20, 4);
+            ctx.quadraticCurveTo(-28, -2, -26, -10);
+            ctx.quadraticCurveTo(-21, -6, -16, 0);
+            ctx.fill();
+
+            // Wing with dynamic swimming/floating cadence
+            ctx.save();
+            ctx.translate(-4, 0);
+            const currentWingAngle = isRacing
+              ? Math.sin(safeNow * (duck.isTurbo ? 0.024 : 0.016) + duckIdx * 1.8) * (duck.isTurbo ? 0.72 : 0.38)
+              : Math.sin(safeNow * 0.002 + duckIdx * 1.5) * 0.08;
+            ctx.rotate(isFinite(currentWingAngle) ? currentWingAngle : 0);
+            ctx.fillStyle = p.accent;
+            ctx.strokeStyle = p.shadow;
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, 12, 7, 0.2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+
+            // Head
+            ctx.fillStyle = p.body;
+            ctx.beginPath();
+            ctx.arc(14, -14, 12, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Beak
+            ctx.fillStyle = p.beak;
+            ctx.beginPath();
+            ctx.moveTo(22, -16);
+            ctx.quadraticCurveTo(34, -14, 33, -10);
+            ctx.quadraticCurveTo(24, -8, 20, -10);
+            ctx.closePath();
+            ctx.fill();
+
+            // Eye
+            ctx.fillStyle = '#0f172a';
+            ctx.beginPath();
+            ctx.arc(18, -16, 2.8, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(17.2, -17.2, 1.1, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.restore();
+          } catch (duckDrawError) {
+            ctx.restore();
+            // Emergency 2D Vector Fallback Duck
+            ctx.save();
+            ctx.translate(screenX, drawY);
+            ctx.fillStyle = duck.palette?.body || '#facc15';
+            ctx.beginPath();
+            ctx.arc(0, 0, 16, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#f97316';
+            ctx.beginPath();
+            ctx.arc(12, -4, 6, 0, Math.PI * 2);
             ctx.fill();
             ctx.restore();
           }
 
-          // Water shadow (scaled to match duck dimensions and depth)
-          ctx.fillStyle = 'rgba(2, 44, 75, 0.4)';
-          ctx.beginPath();
-          ctx.ellipse(-2, 14, 28 * (duck.isTurbo ? 1.15 : 1.0), 9, 0, Math.PI * 2);
-          ctx.fill();
-
-          // Duck Body
-          const p = duck.palette;
-          ctx.fillStyle = p.body;
-          ctx.beginPath();
-          ctx.moveTo(-22, 6);
-          ctx.bezierCurveTo(-26, -2, -18, -12, 4, -10);
-          ctx.bezierCurveTo(18, -8, 24, 2, 20, 14);
-          ctx.bezierCurveTo(12, 19, -14, 18, -22, 6);
-          ctx.closePath();
-          ctx.fill();
-
-          // Body shadow
-          ctx.fillStyle = p.shadow;
-          ctx.beginPath();
-          ctx.moveTo(-20, 10);
-          ctx.bezierCurveTo(-10, 17, 10, 17, 18, 12);
-          ctx.bezierCurveTo(12, 18, -12, 18, -20, 10);
-          ctx.fill();
-
-          // Tail feather
-          ctx.fillStyle = p.accent;
-          ctx.beginPath();
-          ctx.moveTo(-20, 4);
-          ctx.quadraticCurveTo(-28, -2, -26, -10);
-          ctx.quadraticCurveTo(-21, -6, -16, 0);
-          ctx.fill();
-
-          // Wing with dynamic swimming/floating cadence
-          ctx.save();
-          ctx.translate(-4, 0);
-          const currentWingAngle = isRacing
-            ? Math.sin(now * (duck.isTurbo ? 0.024 : 0.016) + duck.index * 1.8) * (duck.isTurbo ? 0.72 : 0.38)
-            : Math.sin(now * 0.002 + duck.index * 1.5) * 0.08;
-          ctx.rotate(currentWingAngle);
-          ctx.fillStyle = p.accent;
-          ctx.strokeStyle = p.shadow;
-          ctx.lineWidth = 1.2;
-          ctx.beginPath();
-          ctx.ellipse(0, 0, 12, 7, 0.2, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-          ctx.restore();
-
-          // Head
-          ctx.fillStyle = p.body;
-          ctx.beginPath();
-          ctx.arc(14, -14, 12, 0, Math.PI * 2);
-          ctx.fill();
-
-          // Beak
-          ctx.fillStyle = p.beak;
-          ctx.beginPath();
-          ctx.moveTo(22, -16);
-          ctx.quadraticCurveTo(34, -14, 33, -10);
-          ctx.quadraticCurveTo(24, -8, 20, -10);
-          ctx.closePath();
-          ctx.fill();
-
-          // Eye
-          ctx.fillStyle = '#0f172a';
-          ctx.beginPath();
-          ctx.arc(18, -16, 2.8, 0, Math.PI * 2);
-          ctx.fill();
-
-          ctx.fillStyle = '#ffffff';
-          ctx.beginPath();
-          ctx.arc(17.2, -17.2, 1.1, 0, Math.PI * 2);
-          ctx.fill();
-
-          ctx.restore();
-
           // Name Label - Rendered completely to the LEFT of the duck (un-obstructing the duck completely!)
-          ctx.save();
-          const fontSize = isProjectorMode ? 16 : 14;
-          ctx.font = `800 ${fontSize}px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+          try {
+            ctx.save();
+            const fontSize = isProjectorMode ? 16 : 14;
+            ctx.font = `800 ${fontSize}px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
 
-          const text = `${duck.rank}. ${duck.name}`;
-          const prefix = duck.rank === 1 ? '👑 ' : (duck.isTurbo ? '⚡ ' : '');
-          const fullLabel = prefix + text;
+            const text = `${duck.rank || (duckIdx + 1)}. ${duck.name || 'Duck'}`;
+            const prefix = duck.rank === 1 ? '👑 ' : (duck.isTurbo ? '⚡ ' : '');
+            const fullLabel = prefix + text;
 
-          // Shift Name Placement: left of the duck
-          let labelX = screenX - (28 * scale);
-          let alignRight = true;
+            // Shift Name Placement: left of the duck
+            let labelX = screenX - (28 * baseScale);
+            let alignRight = true;
 
-          // If a duck is right on the left viewport boundary, place to the right
-          if (labelX < 140) {
-            labelX = screenX + (34 * scale);
-            alignRight = false;
+            // If a duck is right on the left viewport boundary, place to the right
+            if (labelX < 140) {
+              labelX = screenX + (34 * baseScale);
+              alignRight = false;
+            }
+
+            const labelY = drawY + 1; // Vertically centered with the duck
+
+            ctx.textAlign = alignRight ? 'right' : 'left';
+            ctx.textBaseline = 'middle';
+
+            // High-contrast text stroke & shadow (no dark bounding box blocking ducks!)
+            ctx.shadowColor = 'rgba(0, 0, 0, 0.95)';
+            ctx.shadowBlur = 5;
+            ctx.shadowOffsetX = 1;
+            ctx.shadowOffsetY = 1;
+
+            ctx.strokeStyle = 'rgba(2, 20, 48, 0.95)';
+            ctx.lineWidth = 3.5;
+            ctx.lineJoin = 'round';
+            ctx.strokeText(fullLabel, labelX, labelY);
+
+            // Clean, bold pure white text
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText(fullLabel, labelX, labelY);
+
+            ctx.restore();
+          } catch (labelError) {
+            ctx.restore();
           }
-
-          const labelY = drawY + 1; // Vertically centered with the duck
-
-          ctx.textAlign = alignRight ? 'right' : 'left';
-          ctx.textBaseline = 'middle';
-
-          // High-contrast text stroke & shadow (no dark bounding box blocking ducks!)
-          ctx.shadowColor = 'rgba(0, 0, 0, 0.95)';
-          ctx.shadowBlur = 5;
-          ctx.shadowOffsetX = 1;
-          ctx.shadowOffsetY = 1;
-
-          ctx.strokeStyle = 'rgba(2, 20, 48, 0.95)';
-          ctx.lineWidth = 3.5;
-          ctx.lineJoin = 'round';
-          ctx.strokeText(fullLabel, labelX, labelY);
-
-          // Clean, bold pure white text
-          ctx.fillStyle = '#ffffff';
-          ctx.fillText(fullLabel, labelX, labelY);
-
-          ctx.restore();
         });
       }
 
