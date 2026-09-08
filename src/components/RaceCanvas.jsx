@@ -15,6 +15,19 @@ function adjustBrightness(hex, percent) {
 }
 
 /**
+ * Calculate relative luminance of a hex color (0.0 to 1.0).
+ */
+export function getLuminance(hex) {
+  if (!hex || typeof hex !== 'string' || !hex.startsWith('#')) return 0.5;
+  const num = parseInt(hex.replace('#', ''), 16);
+  if (isNaN(num)) return 0.5;
+  const r = (num >> 16) / 255;
+  const g = ((num >> 8) & 0x00ff) / 255;
+  const b = (num & 0x0000ff) / 255;
+  return 0.299 * r + 0.587 * g + 0.114 * b;
+}
+
+/**
  * Procedural Vector Rubber Duck Sprite.
  * Renders a cute, high-quality cartoon rubber duck facing right (racing direction).
  *
@@ -55,6 +68,15 @@ export function drawDuck(ctx, x, y, size = 32, color = '#facc15', wobbleAngle = 
     shadowColor = color.shadow || adjustBrightness(bodyColor, -25);
     beakColor = color.beak || '#f97316';
     accentColor = color.accent || adjustBrightness(bodyColor, 22);
+  }
+
+  // Luminance optimization for dark colors (navy, dark purple, deep indigo)
+  const baseLuminance = getLuminance(bodyColor);
+  const isDarkDuck = baseLuminance < 0.38;
+  if (isDarkDuck) {
+    bodyColor = adjustBrightness(bodyColor, 28);
+    shadowColor = adjustBrightness(bodyColor, -18);
+    accentColor = adjustBrightness(bodyColor, 32);
   }
 
   // Unit scaling factor based on canonical reference size of 32px
@@ -115,6 +137,19 @@ export function drawDuck(ctx, x, y, size = 32, color = '#facc15', wobbleAngle = 
   ctx.closePath();
   ctx.fill();
 
+  // Crisp 1.5px dark outline around duck body
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 1.5;
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+
+  // Thin 1px white inner ring for darker duck colors
+  if (isDarkDuck) {
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.lineWidth = 1.0;
+    ctx.stroke();
+  }
+
   // 4. Subtle Under-Belly Shading (Adds curved 3D volume)
   ctx.fillStyle = shadowColor;
   ctx.beginPath();
@@ -137,17 +172,26 @@ export function drawDuck(ctx, x, y, size = 32, color = '#facc15', wobbleAngle = 
   ctx.translate(-3, 6);
   ctx.rotate(isFinite(wingAngle) ? wingAngle : 0);
   ctx.fillStyle = accentColor;
-  ctx.strokeStyle = shadowColor;
-  ctx.lineWidth = 1.3;
   ctx.beginPath();
   // Cute rounded wing ellipse
   ctx.ellipse(0, 0, 9.5, 5.5, 0.15, 0, Math.PI * 2);
   ctx.fill();
+
+  // Crisp 1.5px dark outline around wing
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 1.5;
   ctx.stroke();
 
+  // Thin 1px white inner ring for darker duck colors
+  if (isDarkDuck) {
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.lineWidth = 1.0;
+    ctx.stroke();
+  }
+
   // Wing feather crease line
-  ctx.strokeStyle = shadowColor;
-  ctx.lineWidth = 0.9;
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 1.0;
   ctx.beginPath();
   ctx.arc(1.5, 0, 4.5, Math.PI * 0.6, Math.PI * 1.4);
   ctx.stroke();
@@ -158,6 +202,18 @@ export function drawDuck(ctx, x, y, size = 32, color = '#facc15', wobbleAngle = 
   ctx.beginPath();
   ctx.arc(8, -10, 8.5, 0, Math.PI * 2);
   ctx.fill();
+
+  // Crisp 1.5px dark outline around head
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Thin 1px white inner ring for darker duck colors
+  if (isDarkDuck) {
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.lineWidth = 1.0;
+    ctx.stroke();
+  }
 
   // Head soft top highlight
   ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
@@ -854,8 +910,8 @@ export default function RaceCanvas({ simulation, isProjectorMode = false }) {
             ctx.textBaseline = 'middle';
 
             // High-contrast text stroke & shadow (no dark bounding box blocking ducks!)
-            ctx.shadowColor = 'rgba(0, 0, 0, 0.95)';
-            ctx.shadowBlur = 5;
+            ctx.shadowColor = 'rgba(0, 0, 0, 0.9)';
+            ctx.shadowBlur = 4;
             ctx.shadowOffsetX = 1;
             ctx.shadowOffsetY = 1;
 

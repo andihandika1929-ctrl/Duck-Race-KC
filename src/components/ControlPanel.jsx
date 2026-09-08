@@ -63,28 +63,28 @@ export default function ControlPanel({
             <img
               src="/bri-logo-white.png"
               alt="Bank Rakyat Indonesia"
-              className="h-8 sm:h-9 w-auto object-contain drop-shadow"
+              className="h-8 sm:h-9 w-auto object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]"
             />
-            <div className="h-7 w-[1.5px] bg-white/60 rounded-full" />
+            <div className="h-7 w-[1.5px] bg-white/70 rounded-full" />
             <div className="flex flex-col text-left justify-center select-text">
-              <span className="text-xs sm:text-sm font-black text-white tracking-tight leading-tight drop-shadow-[0_1px_3px_rgba(0,0,0,0.4)]">
+              <span className="text-xs sm:text-sm font-bold text-white tracking-tight leading-tight drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]">
                 KC Jakarta Jelambar
               </span>
-              <span className="text-[9px] sm:text-[10px] font-bold text-white/95 tracking-tight leading-tight mt-0.5 drop-shadow-[0_1px_2px_rgba(0,0,0,0.3)]">
+              <span className="text-[9px] sm:text-[10px] font-semibold text-white tracking-tight leading-tight mt-0.5 drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]">
                 Regional Office Jakarta 3
               </span>
             </div>
           </div>
 
-          <div className="h-6 w-[1px] bg-white/40 hidden lg:block ml-1" />
+          <div className="h-6 w-[1.5px] bg-white/70 hidden lg:block ml-1" />
 
           {/* Duck Race Title */}
           <div className="hidden md:flex items-center gap-2 ml-1">
-            <span className="text-2xl filter drop-shadow">🦆</span>
-            <h1 className="text-sm sm:text-base font-black tracking-tight text-white drop-shadow">
+            <span className="text-2xl filter drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]">🦆</span>
+            <h1 className="text-sm sm:text-base font-bold tracking-tight text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]">
               Office Duck Race
             </h1>
-            <span className="hidden xl:inline-block text-[10px] font-black uppercase tracking-wider text-[#00529C] bg-white px-2.5 py-0.5 rounded-full shadow-sm">
+            <span className="hidden xl:inline-block text-[10px] font-bold uppercase tracking-wider text-[#00529C] bg-white px-2.5 py-0.5 rounded-full shadow-sm drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]">
               Session Picker
             </span>
           </div>
@@ -92,10 +92,10 @@ export default function ControlPanel({
 
         <nav className="flex items-center gap-2 sm:gap-3">
           {/* Audio Controls */}
-          <div className="flex items-center gap-2 bg-white/20 border border-white/40 px-2.5 py-1 rounded-full text-white shadow-inner">
+          <div className="flex items-center gap-2 bg-white/20 border border-white/70 px-2.5 py-1 rounded-full text-white shadow-inner drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]">
             <button
               onClick={audio.toggleMute}
-              className="text-white hover:text-amber-100 transition-colors p-1"
+              className="text-white hover:text-amber-100 transition-colors p-1 drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]"
               title="Toggle Audio (M)"
             >
               {audio.isMuted ? <VolumeX size={16} /> : <Volume2 size={16} />}
@@ -107,7 +107,7 @@ export default function ControlPanel({
               step="0.05"
               value={audio.volume}
               onChange={(e) => audio.setVolume(parseFloat(e.target.value))}
-              className="w-14 sm:w-18 accent-white cursor-pointer h-1.5 bg-white/40 rounded-lg appearance-none"
+              className="w-14 sm:w-18 accent-white cursor-pointer h-1.5 bg-white/50 rounded-lg appearance-none"
               title="Master Volume"
             />
           </div>
@@ -115,24 +115,24 @@ export default function ControlPanel({
           {/* Projector Toggle */}
           <button
             onClick={toggleProjectorMode}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all shadow-sm ${
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all shadow-sm drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)] ${
               isProjectorMode
                 ? 'bg-white text-[#00529C] border-white shadow-md'
-                : 'bg-white/20 border-white/40 text-white hover:bg-white/30'
+                : 'bg-white/20 border-white/70 text-white hover:bg-white/30'
             }`}
             title="Toggle Projector High Contrast (P)"
           >
-            <Tv size={14} />
-            <span className="hidden md:inline">Projector</span>
+            <Tv size={14} className="drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]" />
+            <span className="hidden md:inline font-bold drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]">Projector</span>
           </button>
 
           {/* Fullscreen */}
           <button
             onClick={toggleFullscreen}
-            className="p-2 rounded-xl bg-white/20 border border-white/40 text-white hover:bg-white/30 text-xs transition-colors shadow-sm"
+            className="p-2 rounded-xl bg-white/20 border border-white/70 text-white hover:bg-white/30 text-xs font-bold transition-colors shadow-sm drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]"
             title="Fullscreen (F)"
           >
-            <Maximize size={15} />
+            <Maximize size={15} className="drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]" />
           </button>
 
           {/* Roster Drawer Toggle */}
@@ -141,15 +141,15 @@ export default function ControlPanel({
               setIsRosterOpen(!isRosterOpen);
               setIsHistoryOpen(false);
             }}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all shadow-sm ${
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all shadow-sm drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)] ${
               isRosterOpen
                 ? 'bg-white text-[#00529C] border-white shadow-md'
-                : 'bg-white/20 border-white/40 text-white hover:bg-white/30'
+                : 'bg-white/20 border-white/70 text-white hover:bg-white/30'
             }`}
           >
-            <Users size={14} />
-            <span>Roster</span>
-            <span className="ml-0.5 px-1.5 py-0.2 bg-white text-[#00529C] font-black rounded-full text-[10px]">
+            <Users size={14} className="drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]" />
+            <span className="font-bold drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]">Roster</span>
+            <span className="ml-0.5 px-1.5 py-0.2 bg-white text-[#00529C] font-bold rounded-full text-[10px] shadow-sm">
               {participants.length}
             </span>
           </button>
@@ -160,15 +160,15 @@ export default function ControlPanel({
               setIsHistoryOpen(!isHistoryOpen);
               setIsRosterOpen(false);
             }}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all shadow-sm ${
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all shadow-sm drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)] ${
               isHistoryOpen
                 ? 'bg-white text-[#00529C] border-white shadow-md'
-                : 'bg-white/20 border-white/40 text-white hover:bg-white/30'
+                : 'bg-white/20 border-white/70 text-white hover:bg-white/30'
             }`}
           >
-            <History size={14} />
-            <span>History</span>
-            <span className="ml-0.5 px-1.5 py-0.2 bg-amber-300 text-slate-900 font-black rounded-full text-[10px]">
+            <History size={14} className="drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]" />
+            <span className="font-bold drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]">History</span>
+            <span className="ml-0.5 px-1.5 py-0.2 bg-amber-300 text-slate-900 font-bold rounded-full text-[10px] shadow-sm">
               {history.length}
             </span>
           </button>
