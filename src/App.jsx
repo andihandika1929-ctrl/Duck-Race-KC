@@ -4,6 +4,7 @@ import { useDuckRace } from './hooks/useDuckRace.js';
 import RaceCanvas from './components/RaceCanvas.jsx';
 import ControlPanel from './components/ControlPanel.jsx';
 import WinnerModal from './components/WinnerModal.jsx';
+import BroadcastHUD from './components/BroadcastHUD.jsx';
 
 const SAMPLE_PARTICIPANTS = [
   'Alex (Engineering)',
@@ -241,6 +242,13 @@ export default function App() {
 
       {/* Main 2D Canvas Stage */}
       <RaceCanvas simulation={simulation} isProjectorMode={isProjectorMode} />
+
+      {/* MotoGP / F1 Style Live Tower & Onboard Leader Cam */}
+      <BroadcastHUD
+        simulation={simulation}
+        raceState={raceState}
+        isProjectorMode={isProjectorMode}
+      />
 
       {/* Countdown Overlay */}
       {countdownNum !== null && (
