@@ -362,27 +362,6 @@ export default function RaceCanvas({ simulation, isProjectorMode = false }) {
       const camX = cameraXRef.current;
 
       const isRacing = Boolean(simulation && simulation.isRunning);
-
-      // Climax Tension State (Final 5 seconds OR 15% track remaining)
-      let isClimax = false;
-      let climaxTension = 0;
-      if (isRacing && simulation) {
-        const targetDur = Math.max(1, simulation.targetDuration || 15);
-        const remainingTime = Math.max(0, targetDur - (simulation.elapsedTime || 0));
-        const swimDistance = Math.max(1, (simulation.trackDistance || 5460) - (simulation.startDistance || 260));
-        const leaderX = (currentLeader && typeof currentLeader.x === 'number' && isFinite(currentLeader.x))
-          ? currentLeader.x
-          : (simulation.startDistance || 260);
-        const remainingDist = Math.max(0, (simulation.trackDistance || 5460) - leaderX);
-        const remainingDistRatio = remainingDist / swimDistance;
-
-        if ((remainingTime <= 5.0 || remainingDistRatio <= 0.15) && !simulation.isFinished) {
-          isClimax = true;
-          const timeTension = Math.max(0, Math.min(1, 1.0 - (remainingTime / 5.0)));
-          const distTension = Math.max(0, Math.min(1, 1.0 - (remainingDistRatio / 0.15)));
-          climaxTension = Math.max(timeTension, distTension);
-        }
-      }
       if (simulation && Array.isArray(simulation.ducks) && simulation.ducks.length > 0) {
         simulation.ducks.forEach((duck) => {
           if (!duck) return;
@@ -851,32 +830,6 @@ export default function RaceCanvas({ simulation, isProjectorMode = false }) {
             ctx.restore();
           }
         });
-      }
-
-      // 8. Climax Tension FX (Vignette Pulse & Stage Alert)
-      if (isClimax) {
-        ctx.save();
-        const pulse = Math.sin(safeNow * 0.012) * 0.5 + 0.5; // Heartbeat-synchronized pulse
-        const vigGrad = ctx.createRadialGradient(
-          width / 2, height / 2, Math.min(width, height) * 0.35,
-          width / 2, height / 2, Math.max(width, height) * 0.72
-        );
-        vigGrad.addColorStop(0, 'rgba(239, 68, 68, 0)');
-        const alpha = 0.10 + climaxTension * 0.16 + pulse * 0.10;
-        vigGrad.addColorStop(1, `rgba(220, 38, 38, ${alpha.toFixed(3)})`);
-        ctx.fillStyle = vigGrad;
-        ctx.fillRect(0, 0, width, height);
-
-        // Climax Tension Banner
-        const bannerPulse = 0.85 + pulse * 0.15;
-        ctx.font = '900 13px system-ui, -apple-system, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'top';
-        ctx.shadowColor = 'rgba(0, 0, 0, 0.95)';
-        ctx.shadowBlur = 8;
-        ctx.fillStyle = `rgba(254, 240, 138, ${bannerPulse})`;
-        ctx.fillText('⚠️ DETIK-DETIK MENENTUKAN KORBAN SHARING SESSION ⚠️', width / 2, 18);
-        ctx.restore();
       }
 
       animationId = requestAnimationFrame(render);
