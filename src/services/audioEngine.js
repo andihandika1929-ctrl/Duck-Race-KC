@@ -18,6 +18,11 @@ class AudioEngine {
 
     // Rate-limiter for synthesized quacks
     this.lastQuackTimestamp = 0;
+
+    // Procedural Climax Heartbeat Synth
+    this.heartbeatTimer = null;
+    this.isHeartbeatActive = false;
+    this.heartbeatTension = 0;
   }
 
   /**
@@ -156,6 +161,98 @@ class AudioEngine {
       }
       this.isAmbienceActive = false;
     }, 550);
+  }
+
+  /**
+   * Starts accelerating heartbeat loop for late-race climax tension.
+   */
+  startHeartbeat() {
+    if (this.isHeartbeatActive) return;
+    this.isHeartbeatActive = true;
+    this._playHeartbeatPulse();
+    this._scheduleNextHeartbeat();
+  }
+
+  /**
+   * Dynamically updates heartbeat tension factor [0..1] to accelerate BPM.
+   */
+  updateHeartbeat(tension = 0) {
+    this.heartbeatTension = Math.max(0, Math.min(1, tension));
+    if (!this.isHeartbeatActive) {
+      this.startHeartbeat();
+    }
+  }
+
+  /**
+   * Internal scheduler that recalculates interval dynamically based on tension.
+   */
+  _scheduleNextHeartbeat() {
+    if (!this.isHeartbeatActive) return;
+    if (this.heartbeatTimer) {
+      clearTimeout(this.heartbeatTimer);
+    }
+    // Map tension (0..1) to BPM (90..175)
+    const bpm = 90 + this.heartbeatTension * 85;
+    const intervalMs = Math.max(300, (60 / bpm) * 1000);
+
+    this.heartbeatTimer = setTimeout(() => {
+      if (!this.isHeartbeatActive) return;
+      this._playHeartbeatPulse();
+      this._scheduleNextHeartbeat();
+    }, intervalMs);
+  }
+
+  /**
+   * Synthesizes a deep sub-bass "lub-dub" double pulse.
+   */
+  _playHeartbeatPulse() {
+    if (!this.ctx || this.isMuted) return;
+    try {
+      const t = this.ctx.currentTime;
+      // Pulse 1: "lub" (deeper, lower pitch)
+      this._synthesizeThump(t, 56, 38, 0.12, 0.42);
+
+      // Pulse 2: "dub" ~140ms later (slightly higher pitch, sharper punch)
+      this._synthesizeThump(t + 0.14, 72, 46, 0.10, 0.48);
+    } catch (_) {}
+  }
+
+  _synthesizeThump(time, startFreq, endFreq, duration, peakGain) {
+    if (!this.ctx) return;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    const filter = this.ctx.createBiquadFilter();
+
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(startFreq, time);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), time + duration);
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(140, time);
+    filter.Q.setValueAtTime(2.0, time);
+
+    gain.gain.setValueAtTime(0.001, time);
+    gain.gain.linearRampToValueAtTime(peakGain, time + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, time + duration);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.masterGain);
+
+    osc.start(time);
+    osc.stop(time + duration + 0.05);
+  }
+
+  /**
+   * Smoothly stops climax heartbeat loop.
+   */
+  stopHeartbeat() {
+    if (this.heartbeatTimer) {
+      clearTimeout(this.heartbeatTimer);
+      this.heartbeatTimer = null;
+    }
+    this.isHeartbeatActive = false;
+    this.heartbeatTension = 0;
   }
 
   /**

@@ -27,6 +27,7 @@ export function useDuckRace({ audio, onWinner, duration = 20 }) {
         setRaceState('FINISHED');
         try {
           audio.stopAmbience();
+          audio.stopHeartbeat();
           audio.playVictoryFanfare();
         } catch (_) {}
         if (onWinner) onWinner(winningDuck);
@@ -132,6 +133,7 @@ export function useDuckRace({ audio, onWinner, duration = 20 }) {
     setWinner(null);
     try {
       audio.stopAmbience();
+      audio.stopHeartbeat();
     } catch (_) {}
     simulationRef.current.reset();
   }, [audio]);
@@ -155,8 +157,30 @@ export function useDuckRace({ audio, onWinner, duration = 20 }) {
       if (raceState === 'RACING') {
         simulationRef.current.update(dt, canvasHeightRef.current);
         try {
-          const progress = simulationRef.current.elapsedTime / simulationRef.current.targetDuration;
+          const sim = simulationRef.current;
+          const targetDur = Math.max(1, sim.targetDuration || 15);
+          const progress = sim.elapsedTime / targetDur;
           audio.updateAmbience(progress, 1.2);
+
+          // Climax Tension FX (Final 5 seconds OR 15% track remaining)
+          const remainingTime = Math.max(0, targetDur - sim.elapsedTime);
+          const leader = Array.isArray(sim.ducks) && sim.ducks.length > 0
+            ? sim.ducks.reduce((prev, curr) => (curr.x > prev.x ? curr : prev), sim.ducks[0])
+            : null;
+          const swimDistance = Math.max(1, sim.trackDistance - sim.startDistance);
+          const remainingDist = leader ? Math.max(0, sim.trackDistance - leader.x) : swimDistance;
+          const remainingDistRatio = remainingDist / swimDistance;
+
+          const isClimax = (remainingTime <= 5.0 || remainingDistRatio <= 0.15) && !sim.isFinished;
+          if (isClimax) {
+            // Tension from 0.0 (entry) to 1.0 (crossing line)
+            const timeTension = Math.max(0, Math.min(1, 1.0 - (remainingTime / 5.0)));
+            const distTension = Math.max(0, Math.min(1, 1.0 - (remainingDistRatio / 0.15)));
+            const tension = Math.max(timeTension, distTension);
+            audio.updateHeartbeat(tension);
+          } else {
+            audio.stopHeartbeat();
+          }
         } catch (_) {}
       }
 
@@ -170,6 +194,9 @@ export function useDuckRace({ audio, onWinner, duration = 20 }) {
       if (animationFrameRef.current) {
         cancelAnimationFrame(animationFrameRef.current);
       }
+      try {
+        audio.stopHeartbeat();
+      } catch (_) {}
       // Note: countdownTimerRef is deliberately NOT cleared here!
     };
   }, [raceState, audio]);

@@ -45,23 +45,28 @@ export default function WinnerModal({
       {/* Modal Backdrop & Card (z-50) */}
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-md p-4 animate-in fade-in duration-200">
         <div className="relative z-50 w-full max-w-lg bg-slate-900 border-2 border-amber-400 rounded-3xl p-8 sm:p-10 text-center shadow-2xl shadow-amber-500/25 transform scale-100 animate-in zoom-in-95 duration-200">
-          {/* Trophy Badge */}
+          {/* Microphone Trophy Icon */}
           <div className="w-16 h-16 sm:w-20 sm:h-20 mx-auto mb-4 bg-amber-400/10 border border-amber-400/40 rounded-full flex items-center justify-center text-amber-400 shadow-inner">
-            <Trophy size={40} className="animate-bounce-gentle text-amber-400 drop-shadow-[0_2px_8px_rgba(250,204,21,0.5)]" />
+            <Mic size={38} className="animate-bounce-gentle text-amber-400 drop-shadow-[0_2px_10px_rgba(250,204,21,0.6)]" />
           </div>
 
-          {/* Subtitle */}
-          <div className="text-xs sm:text-sm uppercase font-extrabold tracking-widest text-amber-400 mb-2">
-            Sharing Session Speaker Picked!
+          {/* Badge / Header */}
+          <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-amber-400/15 border border-amber-400/35 text-xs sm:text-sm font-black tracking-wider text-amber-300 mb-3 shadow-inner">
+            <span>🎙️ KORBAN SHARING SESSION TERPILIH!</span>
           </div>
 
-          {/* Winner Name - Large & Ultra-High-Contrast for Projectors */}
-          <h2 className="text-4xl sm:text-5xl font-black text-white tracking-tight break-words mb-3 drop-shadow-[0_4px_16px_rgba(0,0,0,0.9)]">
+          {/* Winner Name - Prominent High-Contrast Gold for Projector Readability */}
+          <h2 className="text-4xl sm:text-5xl font-black text-amber-300 tracking-tight break-words mb-3 drop-shadow-[0_4px_18px_rgba(250,204,21,0.5)]">
             {winner.name}
           </h2>
 
-          <p className="text-xs sm:text-sm font-medium text-slate-300 mb-8">
-            Crossed the finish line first in the <span className="text-amber-400 font-bold">{duration}s</span> race and takes the stage!
+          {/* Corporate Humor Subtitle */}
+          <p className="text-sm sm:text-base font-medium text-slate-200 leading-relaxed mb-3 max-w-md mx-auto">
+            Selamat kepada <span className="text-amber-300 font-bold">{winner.name}</span>, panggung milik Anda! Silakan siapkan materi presentasi & PPT terbaik Anda.
+          </p>
+
+          <p className="text-xs text-slate-400 mb-8 font-medium">
+            Finish terdepan dalam balapan <span className="text-amber-400 font-semibold">{duration} detik</span>.
           </p>
 
           {/* Action Buttons */}
@@ -71,14 +76,14 @@ export default function WinnerModal({
               className="w-full flex items-center justify-center gap-2.5 py-3.5 px-5 rounded-2xl font-bold text-sm sm:text-base text-white bg-gradient-to-r from-emerald-500 via-emerald-600 to-teal-600 hover:from-emerald-600 hover:to-teal-700 shadow-lg shadow-emerald-600/35 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
             >
               <Mic size={18} />
-              <span>Mark as Speaker & Remove from Next Race</span>
+              <span>Pasrah & Hapus dari Roster</span>
             </button>
 
             <button
               onClick={onKeepWinner}
               className="w-full flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl font-semibold text-xs sm:text-sm text-slate-300 bg-white/5 hover:bg-white/10 border border-white/10 transition-colors cursor-pointer"
             >
-              <span>Keep in Next Race Pool</span>
+              <span>Ampun, Kocok Ulang</span>
               <ArrowRight size={14} />
             </button>
           </div>

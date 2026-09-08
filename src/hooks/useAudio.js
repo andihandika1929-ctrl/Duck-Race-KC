@@ -48,6 +48,18 @@ export function useAudio() {
     audioEngine.playVictoryFanfare();
   }, []);
 
+  const startHeartbeat = useCallback(() => {
+    audioEngine.startHeartbeat();
+  }, []);
+
+  const updateHeartbeat = useCallback((tension) => {
+    audioEngine.updateHeartbeat(tension);
+  }, []);
+
+  const stopHeartbeat = useCallback(() => {
+    audioEngine.stopHeartbeat();
+  }, []);
+
   // Unlock audio on initial user interaction
   useEffect(() => {
     const handleGesture = () => {
@@ -77,5 +89,8 @@ export function useAudio() {
     updateAmbience,
     stopAmbience,
     playVictoryFanfare,
+    startHeartbeat,
+    updateHeartbeat,
+    stopHeartbeat,
   };
 }

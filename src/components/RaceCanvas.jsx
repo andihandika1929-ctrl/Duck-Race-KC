@@ -34,6 +34,8 @@ export function drawDuck(ctx, x, y, size = 32, color = '#facc15', wobbleAngle = 
     wingAngle = 0,
     scaleX = 1.0,
     scaleY = 1.0,
+    isLeader = false,
+    safeNow = 0,
   } = options;
 
   // Extract / calculate color tones
@@ -185,26 +187,88 @@ export function drawDuck(ctx, x, y, size = 32, color = '#facc15', wobbleAngle = 
   ctx.fill();
 
   // 9. Expressive Cartoon Eye
-  // Eye white
+  // Eye white - widened when panicked in 1st place!
+  const eyeRadius = isLeader ? 3.6 : 2.8;
   ctx.fillStyle = '#ffffff';
   ctx.beginPath();
-  ctx.arc(10.5, -11.5, 2.8, 0, Math.PI * 2);
+  ctx.arc(10.5, -11.5, eyeRadius, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(15, 23, 42, 0.25)';
-  ctx.lineWidth = 0.6;
+  ctx.strokeStyle = isLeader ? 'rgba(239, 68, 68, 0.75)' : 'rgba(15, 23, 42, 0.25)';
+  ctx.lineWidth = isLeader ? 1.0 : 0.6;
   ctx.stroke();
 
-  // Black pupil looking forward (right)
+  // Worried panic brow line above eye
+  if (isLeader) {
+    ctx.strokeStyle = '#b91c1c';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(7.2, -16.2);
+    ctx.lineTo(13.6, -14.8);
+    ctx.stroke();
+  }
+
+  // Black pupil looking forward (right) with nervous tremor/jitter if leading the race
+  const jitterX = isLeader ? Math.sin(safeNow * 0.055) * 0.9 : 0;
+  const jitterY = isLeader ? Math.cos(safeNow * 0.065) * 0.7 : 0;
+  const pupilRadius = isLeader ? 2.1 : 1.7;
+
   ctx.fillStyle = '#0f172a';
   ctx.beginPath();
-  ctx.arc(11.2, -11.5, 1.7, 0, Math.PI * 2);
+  ctx.arc(11.2 + jitterX, -11.5 + jitterY, pupilRadius, 0, Math.PI * 2);
   ctx.fill();
 
   // White highlight catchlight
   ctx.fillStyle = '#ffffff';
   ctx.beginPath();
-  ctx.arc(10.7, -12.3, 0.8, 0, Math.PI * 2);
+  ctx.arc(10.7 + jitterX * 0.6, -12.3 + jitterY * 0.6, 0.8, 0, Math.PI * 2);
   ctx.fill();
+
+  // 10. Dynamic Leader Panic State: Animated Sweat Drops (💦)
+  if (isLeader) {
+    ctx.save();
+    // 3 bouncy sweat droplets popping & bobbing off the duck's head
+    const drop1Y = -24 + Math.sin(safeNow * 0.016) * 3.0;
+    const drop1X = 2 + Math.cos(safeNow * 0.013) * 1.6;
+
+    const drop2Y = -29 + Math.sin(safeNow * 0.020 + 1.2) * 3.2;
+    const drop2X = 11 + Math.sin(safeNow * 0.015 + 0.9) * 2.0;
+
+    const drop3Y = -22 + Math.cos(safeNow * 0.022 + 2.1) * 2.2;
+    const drop3X = 18;
+
+    const drops = [
+      { x: drop1X, y: drop1Y, scale: 1.15, rot: -0.35 },
+      { x: drop2X, y: drop2Y, scale: 0.95, rot: 0.15 },
+      { x: drop3X, y: drop3Y, scale: 0.75, rot: 0.45 },
+    ];
+
+    drops.forEach((d) => {
+      ctx.save();
+      ctx.translate(d.x, d.y);
+      ctx.scale(d.scale, d.scale);
+      ctx.rotate(d.rot);
+
+      // Teardrop curved shape
+      ctx.fillStyle = '#38bdf8';
+      ctx.strokeStyle = '#0284c7';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(0, -6);
+      ctx.bezierCurveTo(4, -2, 4, 3.5, 0, 4);
+      ctx.bezierCurveTo(-4, 3.5, -4, -2, 0, -6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Specular glint highlight
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.ellipse(-1.2, 0.6, 1.0, 1.8, -0.25, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    });
+    ctx.restore();
+  }
 
   } finally {
     ctx.restore();
@@ -274,15 +338,16 @@ export default function RaceCanvas({ simulation, isProjectorMode = false }) {
         cameraXRef.current = 0;
       }
 
+      let currentLeader = null;
       if (simulation && Array.isArray(simulation.ducks) && simulation.ducks.length > 0) {
-        const leader = simulation.ducks.reduce((prev, curr) => {
+        currentLeader = simulation.ducks.reduce((prev, curr) => {
           const px = (prev && typeof prev.x === 'number' && isFinite(prev.x)) ? prev.x : -Infinity;
           const cx = (curr && typeof curr.x === 'number' && isFinite(curr.x)) ? curr.x : -Infinity;
           return cx > px ? curr : prev;
         }, simulation.ducks[0]);
 
-        const leaderX = (leader && typeof leader.x === 'number' && isFinite(leader.x))
-          ? leader.x
+        const leaderX = (currentLeader && typeof currentLeader.x === 'number' && isFinite(currentLeader.x))
+          ? currentLeader.x
           : (simulation.startDistance || 260);
         const targetCamX = Math.max(0, leaderX - width * 0.42);
         const camSmoothing = Math.min(1.0, Math.max(0, dt * 5.0));
@@ -296,8 +361,28 @@ export default function RaceCanvas({ simulation, isProjectorMode = false }) {
       }
       const camX = cameraXRef.current;
 
-      // 2. Update Ripples & Burst Splashes
       const isRacing = Boolean(simulation && simulation.isRunning);
+
+      // Climax Tension State (Final 5 seconds OR 15% track remaining)
+      let isClimax = false;
+      let climaxTension = 0;
+      if (isRacing && simulation) {
+        const targetDur = Math.max(1, simulation.targetDuration || 15);
+        const remainingTime = Math.max(0, targetDur - (simulation.elapsedTime || 0));
+        const swimDistance = Math.max(1, (simulation.trackDistance || 5460) - (simulation.startDistance || 260));
+        const leaderX = (currentLeader && typeof currentLeader.x === 'number' && isFinite(currentLeader.x))
+          ? currentLeader.x
+          : (simulation.startDistance || 260);
+        const remainingDist = Math.max(0, (simulation.trackDistance || 5460) - leaderX);
+        const remainingDistRatio = remainingDist / swimDistance;
+
+        if ((remainingTime <= 5.0 || remainingDistRatio <= 0.15) && !simulation.isFinished) {
+          isClimax = true;
+          const timeTension = Math.max(0, Math.min(1, 1.0 - (remainingTime / 5.0)));
+          const distTension = Math.max(0, Math.min(1, 1.0 - (remainingDistRatio / 0.15)));
+          climaxTension = Math.max(timeTension, distTension);
+        }
+      }
       if (simulation && Array.isArray(simulation.ducks) && simulation.ducks.length > 0) {
         simulation.ducks.forEach((duck) => {
           if (!duck) return;
@@ -507,11 +592,27 @@ export default function RaceCanvas({ simulation, isProjectorMode = false }) {
       });
       ctx.restore();
 
-      // 6. Render Finish Line
+      // 6. Render Finish Line (Themed: STAGE / MIC READY)
       if (simulation) {
         const finishX = simulation.trackDistance - camX;
-        if (finishX > -200 && finishX < width + 200) {
+        if (finishX > -260 && finishX < width + 260) {
           ctx.save();
+
+          // Stage spotlight cone projecting onto approaching racers
+          const spotGrad = ctx.createLinearGradient(finishX + 18, 0, finishX - 300, 0);
+          spotGrad.addColorStop(0, 'rgba(250, 204, 21, 0.22)');
+          spotGrad.addColorStop(0.5, 'rgba(56, 189, 248, 0.12)');
+          spotGrad.addColorStop(1, 'rgba(250, 204, 21, 0)');
+          ctx.fillStyle = spotGrad;
+          ctx.beginPath();
+          ctx.moveTo(finishX + 18, 25);
+          ctx.lineTo(finishX - 300, 65);
+          ctx.lineTo(finishX - 300, height - 65);
+          ctx.lineTo(finishX + 18, height - 25);
+          ctx.closePath();
+          ctx.fill();
+
+          // Checkerboard finish line
           const bannerWidth = 36;
           const sqSize = 12;
           const rows = Math.ceil(height / sqSize);
@@ -522,8 +623,9 @@ export default function RaceCanvas({ simulation, isProjectorMode = false }) {
             }
           }
 
+          // Gold border line
           ctx.strokeStyle = '#facc15';
-          ctx.lineWidth = 3;
+          ctx.lineWidth = 3.5;
           ctx.beginPath();
           ctx.moveTo(finishX, 0);
           ctx.lineTo(finishX, height);
@@ -533,20 +635,93 @@ export default function RaceCanvas({ simulation, isProjectorMode = false }) {
           [50, height - 50].forEach((by) => {
             ctx.fillStyle = '#ef4444';
             ctx.beginPath();
-            ctx.arc(finishX + bannerWidth / 2, by, 14, 0, Math.PI * 2);
+            ctx.arc(finishX + bannerWidth / 2, by, 15, 0, Math.PI * 2);
             ctx.fill();
             ctx.fillStyle = '#ffffff';
             ctx.beginPath();
-            ctx.arc(finishX + bannerWidth / 2, by, 7, 0, Math.PI * 2);
+            ctx.arc(finishX + bannerWidth / 2, by, 8, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#ef4444';
+            ctx.beginPath();
+            ctx.arc(finishX + bannerWidth / 2, by, 3.5, 0, Math.PI * 2);
             ctx.fill();
           });
 
+          // Stage / Mic Ready Gantry Card
+          const bannerY = 82;
+          const cardW = 205;
+          const cardH = 56;
+          const cardX = finishX + bannerWidth / 2 - cardW / 2;
+
+          ctx.save();
+          ctx.shadowColor = 'rgba(0, 0, 0, 0.9)';
+          ctx.shadowBlur = 12;
+          ctx.fillStyle = '#090d16';
+          ctx.beginPath();
+          ctx.roundRect(cardX, bannerY - 14, cardW, cardH, 10);
+          ctx.fill();
+
+          ctx.strokeStyle = '#facc15';
+          ctx.lineWidth = 2.0;
+          ctx.stroke();
+          ctx.restore();
+
+          // 2D Vector Microphone Icon on the gantry
+          const micX = cardX + 24;
+          const micY = bannerY + 14;
+          ctx.save();
+          // Capsule head
+          ctx.fillStyle = '#cbd5e1';
+          ctx.beginPath();
+          ctx.arc(micX, micY - 6, 6, Math.PI, 0);
+          ctx.rect(micX - 6, micY - 6, 12, 8);
+          ctx.arc(micX, micY + 2, 6, 0, Math.PI);
+          ctx.fill();
+
+          // Mesh grid line
+          ctx.strokeStyle = '#334155';
+          ctx.lineWidth = 0.8;
+          ctx.beginPath();
+          ctx.moveTo(micX - 6, micY - 2);
+          ctx.lineTo(micX + 6, micY - 2);
+          ctx.moveTo(micX, micY - 11);
+          ctx.lineTo(micX, micY + 7);
+          ctx.stroke();
+
+          // U-shaped mount bracket
+          ctx.strokeStyle = '#f59e0b';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(micX, micY + 2, 8.5, 0, Math.PI);
+          ctx.stroke();
+
+          // Mic base stand
+          ctx.beginPath();
+          ctx.moveTo(micX, micY + 10.5);
+          ctx.lineTo(micX, micY + 16);
+          ctx.moveTo(micX - 5, micY + 16);
+          ctx.lineTo(micX + 5, micY + 16);
+          ctx.stroke();
+          ctx.restore();
+
+          // Bold Finish Line Theming Text
+          ctx.save();
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+
+          // "STAGE / MIC READY"
+          ctx.font = '900 13px system-ui, -apple-system, sans-serif';
           ctx.fillStyle = '#facc15';
-          ctx.font = '900 16px system-ui';
-          ctx.textAlign = 'center';
-          ctx.shadowColor = 'rgba(0,0,0,0.8)';
-          ctx.shadowBlur = 6;
-          ctx.fillText('FINISH', finishX + bannerWidth / 2, 85);
+          ctx.shadowColor = 'rgba(0,0,0,0.85)';
+          ctx.shadowBlur = 4;
+          ctx.fillText('STAGE / MIC READY', micX + 16, bannerY + 6);
+
+          // "PANGGUNG SHARING MENANTI"
+          ctx.font = '800 10px system-ui, -apple-system, sans-serif';
+          ctx.fillStyle = '#e2e8f0';
+          ctx.fillText('PANGGUNG SHARING MENANTI', micX + 16, bannerY + 22);
+          ctx.restore();
+
           ctx.restore();
         }
       }
@@ -605,6 +780,8 @@ export default function RaceCanvas({ simulation, isProjectorMode = false }) {
               ? Math.sin(safeNow * (duck.isTurbo ? 0.024 : 0.016) + duckIdx * 1.8) * (duck.isTurbo ? 0.55 : 0.28)
               : Math.sin(safeNow * 0.002 + duckIdx * 1.5) * 0.08;
 
+            const isLeaderDuck = Boolean(isRacing && currentLeader && duck.id === currentLeader.id);
+
             drawDuck(
               ctx,
               screenX,
@@ -617,6 +794,8 @@ export default function RaceCanvas({ simulation, isProjectorMode = false }) {
                 wingAngle: isFinite(currentWingAngle) ? currentWingAngle : 0,
                 scaleX: isFinite(stretchX) ? stretchX : 1.0,
                 scaleY: isFinite(stretchY) ? stretchY : 1.0,
+                isLeader: isLeaderDuck,
+                safeNow,
               }
             );
           } catch (duckDrawError) {
@@ -631,7 +810,10 @@ export default function RaceCanvas({ simulation, isProjectorMode = false }) {
             ctx.font = `800 ${fontSize}px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
 
             const text = `${duck.rank || (duckIdx + 1)}. ${duck.name || 'Duck'}`;
-            const prefix = duck.rank === 1 ? '👑 ' : (duck.isTurbo ? '⚡ ' : '');
+            const isLeaderDuck = Boolean(isRacing && currentLeader && duck.id === currentLeader.id);
+            const prefix = isLeaderDuck
+              ? '😰 '
+              : (duck.rank === 1 ? '👑 ' : (duck.isTurbo ? '⚡ ' : ''));
             const fullLabel = prefix + text;
 
             // Shift Name Placement: left of the duck
@@ -669,6 +851,32 @@ export default function RaceCanvas({ simulation, isProjectorMode = false }) {
             ctx.restore();
           }
         });
+      }
+
+      // 8. Climax Tension FX (Vignette Pulse & Stage Alert)
+      if (isClimax) {
+        ctx.save();
+        const pulse = Math.sin(safeNow * 0.012) * 0.5 + 0.5; // Heartbeat-synchronized pulse
+        const vigGrad = ctx.createRadialGradient(
+          width / 2, height / 2, Math.min(width, height) * 0.35,
+          width / 2, height / 2, Math.max(width, height) * 0.72
+        );
+        vigGrad.addColorStop(0, 'rgba(239, 68, 68, 0)');
+        const alpha = 0.10 + climaxTension * 0.16 + pulse * 0.10;
+        vigGrad.addColorStop(1, `rgba(220, 38, 38, ${alpha.toFixed(3)})`);
+        ctx.fillStyle = vigGrad;
+        ctx.fillRect(0, 0, width, height);
+
+        // Climax Tension Banner
+        const bannerPulse = 0.85 + pulse * 0.15;
+        ctx.font = '900 13px system-ui, -apple-system, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.95)';
+        ctx.shadowBlur = 8;
+        ctx.fillStyle = `rgba(254, 240, 138, ${bannerPulse})`;
+        ctx.fillText('⚠️ DETIK-DETIK MENENTUKAN KORBAN SHARING SESSION ⚠️', width / 2, 18);
+        ctx.restore();
       }
 
       animationId = requestAnimationFrame(render);
