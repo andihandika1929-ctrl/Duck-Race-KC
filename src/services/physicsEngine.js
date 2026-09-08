@@ -38,6 +38,10 @@ export class Duck {
     this.isTurbo = false;
     this.isStumbling = false;
 
+    this.isBraking = false;
+    this.brakeIntensity = 0;
+    this.brakeTilt = 0;
+
     this.bobPhase = Math.random() * Math.PI * 2;
     this.wingAngle = 0;
     this.wingSpeed = 8 + Math.random() * 4;
@@ -136,7 +140,7 @@ export class RaceSimulation {
     const targetDur = Math.max(1, this.targetDuration || 15);
     this.elapsedTime += dt;
     const progress = Math.min(1.0, this.elapsedTime / targetDur);
-    const swimDistance = this.trackDistance - this.startDistance;
+    const swimDistance = Math.max(1, this.trackDistance - this.startDistance);
     const nominalSpeed = swimDistance / targetDur;
 
     // Leader tracking
@@ -147,6 +151,10 @@ export class RaceSimulation {
       }
       this.lastLeaderId = leader.id;
     }
+
+    // Final stretch check: when leader has covered >= 72% of the swim course or progress >= 0.72
+    const leaderCourseProgress = leader ? (leader.x - this.startDistance) / swimDistance : 0;
+    const isFinalStretch = (leaderCourseProgress >= 0.72 || progress >= 0.72) && !this.isFinished;
 
     // Dynamic Comeback / Turbo evaluation scaled to duration
     this.turboCooldown -= dt;
@@ -160,6 +168,34 @@ export class RaceSimulation {
     const count = this.ducks.length;
     for (let i = 0; i < count; i++) {
       const duck = this.ducks[i];
+
+      // Leader Panic: Braking / Back-pedaling in final stretch
+      const isLeaderInFinalStretch = Boolean(
+        isFinalStretch &&
+        leader &&
+        duck.id === leader.id &&
+        !duck.finished
+      );
+
+      if (isLeaderInFinalStretch) {
+        // Intermittent periodic braking bursts: cycles every ~1.1s
+        const brakeCycle = Math.sin(this.elapsedTime * 5.5);
+        if (brakeCycle > -0.15) {
+          duck.isBraking = true;
+          duck.brakeIntensity = Math.min(1.0, (brakeCycle + 0.15) / 1.15);
+          // Leaning backwards: -15° to -25° (-0.26 to -0.44 rad)
+          const targetTilt = -0.38 * duck.brakeIntensity;
+          duck.brakeTilt += (targetTilt - duck.brakeTilt) * Math.min(1.0, dt * 12.0);
+        } else {
+          duck.isBraking = false;
+          duck.brakeIntensity = 0;
+          duck.brakeTilt += (0 - duck.brakeTilt) * Math.min(1.0, dt * 8.0);
+        }
+      } else {
+        duck.isBraking = false;
+        duck.brakeIntensity = 0;
+        duck.brakeTilt += (0 - duck.brakeTilt) * Math.min(1.0, dt * 8.0);
+      }
 
       // Update timers
       if (duck.turboTime > 0) {
@@ -196,7 +232,13 @@ export class RaceSimulation {
       const totalMult = duck.speedMultiplier + strokeWave + slipstream + climax;
       const timingCorrection = this._computeTimingCorrection(leader, progress, nominalSpeed);
 
-      duck.currentSpeed = Math.max(nominalSpeed * 0.4, nominalSpeed * totalMult * timingCorrection);
+      duck.currentSpeed = Math.max(nominalSpeed * 0.35, nominalSpeed * totalMult * timingCorrection);
+
+      // Decelerate slightly during braking attempt (creating noticeable hesitation & allowing comebacks)
+      if (duck.isBraking && duck.brakeIntensity > 0) {
+        duck.currentSpeed *= (1.0 - 0.32 * duck.brakeIntensity);
+      }
+
       duck.x += duck.currentSpeed * dt;
 
       // Vertical lane separation physics
@@ -333,6 +375,9 @@ export class RaceSimulation {
       duck.stumbleTime = 0;
       duck.isTurbo = false;
       duck.isStumbling = false;
+      duck.isBraking = false;
+      duck.brakeIntensity = 0;
+      duck.brakeTilt = 0;
       duck.finished = false;
       duck.finishTime = null;
       duck.rank = i + 1;

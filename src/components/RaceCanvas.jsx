@@ -36,6 +36,8 @@ export function drawDuck(ctx, x, y, size = 32, color = '#facc15', wobbleAngle = 
     scaleY = 1.0,
     isLeader = false,
     safeNow = 0,
+    isBraking = false,
+    brakeIntensity = 0,
   } = options;
 
   // Extract / calculate color tones
@@ -267,6 +269,35 @@ export function drawDuck(ctx, x, y, size = 32, color = '#facc15', wobbleAngle = 
       ctx.fill();
       ctx.restore();
     });
+    ctx.restore();
+  }
+
+  // 11. Braking / Back-pedaling (Ngerem Mendadak): White Water Splash Ripples in FRONT of Duck
+  if (isBraking) {
+    ctx.save();
+    // Foamy resistance bow shock wave ripples pushed forward by braking
+    const skidCycle = (safeNow * 0.022) % (Math.PI * 2);
+    for (let b = 0; b < 3; b++) {
+      const offset = (b * 6.0 + Math.sin(skidCycle + b * 1.5) * 2.0);
+      const alpha = Math.max(0, 0.85 - b * 0.25);
+      ctx.strokeStyle = `rgba(255, 255, 255, ${alpha.toFixed(2)})`;
+      ctx.lineWidth = 2.2 - b * 0.5;
+      ctx.beginPath();
+      // Concave arc pushed forward in front of duck's chest and bill
+      ctx.arc(18 + offset, 12, 7 + b * 3, Math.PI * 0.65, Math.PI * 1.35);
+      ctx.stroke();
+    }
+
+    // Forward spray droplets flung forward against water resistance
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+    for (let sp = 0; sp < 4; sp++) {
+      const dropletX = 22 + ((safeNow * 0.035 + sp * 8) % 20);
+      const dropletY = 8 + Math.sin(safeNow * 0.05 + sp * 2.2) * 5;
+      const dropletR = 1.2 + (sp % 2) * 0.8;
+      ctx.beginPath();
+      ctx.arc(dropletX, dropletY, dropletR, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
   }
 
@@ -733,11 +764,12 @@ export default function RaceCanvas({ simulation, isProjectorMode = false }) {
 
           if (!isFinite(drawY)) return;
 
-          // Body Rotation (Wiggle):
+          // Body Rotation (Wiggle & Braking Tilt):
           const wiggleAmplitude = duck.isTurbo ? 0.095 : 0.055;
           const bodyWiggle = isRacing ? Math.sin(safeNow * swimCadence + duckIdx * 2.2) * wiggleAmplitude : floatTilt;
           const rawTilt = typeof duck.tilt === 'number' && isFinite(duck.tilt) ? duck.tilt : 0;
-          const totalRotation = rawTilt + (isFinite(bodyWiggle) ? bodyWiggle : 0);
+          const brakeTilt = typeof duck.brakeTilt === 'number' && isFinite(duck.brakeTilt) ? duck.brakeTilt : 0;
+          const totalRotation = rawTilt + brakeTilt + (isFinite(bodyWiggle) ? bodyWiggle : 0);
 
           // Speed-Based Stretch (Squash & Stretch):
           let stretchX = 1.0;
@@ -755,9 +787,16 @@ export default function RaceCanvas({ simulation, isProjectorMode = false }) {
 
           // Render 2D Vector Duck with fallback protection
           try {
-            const currentWingAngle = isRacing
-              ? Math.sin(safeNow * (duck.isTurbo ? 0.024 : 0.016) + duckIdx * 1.8) * (duck.isTurbo ? 0.55 : 0.28)
-              : Math.sin(safeNow * 0.002 + duckIdx * 1.5) * 0.08;
+            const isBrakingDuck = Boolean(duck.isBraking);
+            let currentWingAngle;
+            if (isBrakingDuck) {
+              // Frantic reverse wing flapping (back-pedaling frantically against water)
+              currentWingAngle = Math.sin(-safeNow * 0.045 + duckIdx * 1.8) * 0.78;
+            } else if (isRacing) {
+              currentWingAngle = Math.sin(safeNow * (duck.isTurbo ? 0.024 : 0.016) + duckIdx * 1.8) * (duck.isTurbo ? 0.55 : 0.28);
+            } else {
+              currentWingAngle = Math.sin(safeNow * 0.002 + duckIdx * 1.5) * 0.08;
+            }
 
             const isLeaderDuck = Boolean(isRacing && currentLeader && duck.id === currentLeader.id);
 
@@ -775,6 +814,8 @@ export default function RaceCanvas({ simulation, isProjectorMode = false }) {
                 scaleY: isFinite(stretchY) ? stretchY : 1.0,
                 isLeader: isLeaderDuck,
                 safeNow,
+                isBraking: isBrakingDuck,
+                brakeIntensity: duck.brakeIntensity || 0,
               }
             );
           } catch (duckDrawError) {
@@ -790,9 +831,11 @@ export default function RaceCanvas({ simulation, isProjectorMode = false }) {
 
             const text = `${duck.rank || (duckIdx + 1)}. ${duck.name || 'Duck'}`;
             const isLeaderDuck = Boolean(isRacing && currentLeader && duck.id === currentLeader.id);
-            const prefix = isLeaderDuck
-              ? '😰 '
-              : (duck.rank === 1 ? '👑 ' : (duck.isTurbo ? '⚡ ' : ''));
+            const prefix = duck.isBraking
+              ? '🛑 '
+              : (isLeaderDuck
+                ? '😰 '
+                : (duck.rank === 1 ? '👑 ' : (duck.isTurbo ? '⚡ ' : '')));
             const fullLabel = prefix + text;
 
             // Shift Name Placement: left of the duck
