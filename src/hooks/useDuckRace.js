@@ -22,6 +22,21 @@ export function useDuckRace({ audio, onWinner, duration = 20 }) {
           audio.playQuack(1.0 + (leadDuck.id % 5) * 0.05);
         } catch (_) {}
       },
+      onRampBoost: () => {
+        try {
+          audio.playBoostSwoosh();
+        } catch (_) {}
+      },
+      onWhaleSplash: () => {
+        try {
+          audio.playWaterSplash();
+        } catch (_) {}
+      },
+      onWhirlpool: () => {
+        try {
+          audio.playWhirlpoolSpin();
+        } catch (_) {}
+      },
       onWinnerCrossed: (winningDuck) => {
         setWinner(winningDuck);
         setRaceState('FINISHED');

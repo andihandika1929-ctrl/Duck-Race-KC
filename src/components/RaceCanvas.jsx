@@ -44,6 +44,8 @@ export function drawDuck(ctx, x, y, size = 32, color = '#facc15', wobbleAngle = 
 
   const {
     isTurbo = false,
+    isRampBoosting = false,
+    isStartled = false,
     wingAngle = 0,
     scaleX = 1.0,
     scaleY = 1.0,
@@ -95,25 +97,26 @@ export function drawDuck(ctx, x, y, size = 32, color = '#facc15', wobbleAngle = 
   ctx.fill();
 
   // 2. Speed Burst Visuals (Turbo Thrusters & Streaks)
-  if (isTurbo) {
+  if (isTurbo || isRampBoosting) {
     ctx.save();
-    ctx.strokeStyle = '#facc15';
-    ctx.lineWidth = 2.2;
-    ctx.setLineDash([7, 5]);
+    ctx.strokeStyle = isRampBoosting ? '#ffffff' : '#facc15';
+    ctx.lineWidth = isRampBoosting ? 2.8 : 2.2;
+    ctx.setLineDash(isRampBoosting ? [10, 4] : [7, 5]);
     ctx.beginPath();
     ctx.moveTo(-24, -4);
-    ctx.lineTo(-44, -4);
+    ctx.lineTo(isRampBoosting ? -56 : -44, -4);
     ctx.moveTo(-22, 5);
-    ctx.lineTo(-40, 5);
+    ctx.lineTo(isRampBoosting ? -52 : -40, 5);
     ctx.stroke();
 
-    const flameGrad = ctx.createRadialGradient(-20, 3, 2, -28, 3, 14);
-    flameGrad.addColorStop(0, '#fef08a');
-    flameGrad.addColorStop(0.5, '#f97316');
+    const flameGrad = ctx.createRadialGradient(-20, 3, 2, isRampBoosting ? -34 : -28, 3, isRampBoosting ? 18 : 14);
+    flameGrad.addColorStop(0, '#ffffff');
+    flameGrad.addColorStop(0.35, isRampBoosting ? '#38bdf8' : '#fef08a');
+    flameGrad.addColorStop(0.7, isRampBoosting ? '#0284c7' : '#f97316');
     flameGrad.addColorStop(1, 'rgba(239, 68, 68, 0)');
     ctx.fillStyle = flameGrad;
     ctx.beginPath();
-    ctx.ellipse(-24, 3, 13, 6, 0, 0, Math.PI * 2);
+    ctx.ellipse(isRampBoosting ? -28 : -24, 3, isRampBoosting ? 18 : 13, isRampBoosting ? 8 : 6, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
@@ -265,21 +268,38 @@ export function drawDuck(ctx, x, y, size = 32, color = '#facc15', wobbleAngle = 
     ctx.stroke();
   }
 
-  // Black pupil looking forward (right) with nervous tremor/jitter if leading the race
-  const jitterX = isLeader ? Math.sin(safeNow * 0.055) * 0.9 : 0;
-  const jitterY = isLeader ? Math.cos(safeNow * 0.065) * 0.7 : 0;
-  const pupilRadius = isLeader ? 2.1 : 1.7;
+  // Eye pupil
+  if (isStartled) {
+    // Dizzy startled cartoon spiral pupil
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    const spiralRot = safeNow * 0.025;
+    for (let t = 0; t <= Math.PI * 3.2; t += 0.28) {
+      const r = (t / (Math.PI * 3.2)) * 2.5;
+      const px = 10.5 + Math.cos(t + spiralRot) * r;
+      const py = -11.5 + Math.sin(t + spiralRot) * r;
+      if (t === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+  } else {
+    // Black pupil looking forward (right) with nervous tremor/jitter if leading the race
+    const jitterX = isLeader ? Math.sin(safeNow * 0.055) * 0.9 : 0;
+    const jitterY = isLeader ? Math.cos(safeNow * 0.065) * 0.7 : 0;
+    const pupilRadius = isLeader ? 2.1 : 1.7;
 
-  ctx.fillStyle = '#0f172a';
-  ctx.beginPath();
-  ctx.arc(11.2 + jitterX, -11.5 + jitterY, pupilRadius, 0, Math.PI * 2);
-  ctx.fill();
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.arc(11.2 + jitterX, -11.5 + jitterY, pupilRadius, 0, Math.PI * 2);
+    ctx.fill();
 
-  // White highlight catchlight
-  ctx.fillStyle = '#ffffff';
-  ctx.beginPath();
-  ctx.arc(10.7 + jitterX * 0.6, -12.3 + jitterY * 0.6, 0.8, 0, Math.PI * 2);
-  ctx.fill();
+    // White highlight catchlight
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(10.7 + jitterX * 0.6, -12.3 + jitterY * 0.6, 0.8, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   // 10. Dynamic Leader Panic State: Animated Sweat Drops (💦)
   if (isLeader) {
@@ -358,6 +378,325 @@ export function drawDuck(ctx, x, y, size = 32, color = '#facc15', wobbleAngle = 
   }
 
   } finally {
+    ctx.restore();
+  }
+}
+
+/**
+ * Procedural CTR-Style Turbo Boost Ramp.
+ * Renders glowing yellow/orange chevron pads (>>>) across the track.
+ */
+function drawBoostRamp(ctx, sx, yTop, yBottom, width, timestamp) {
+  const padHeight = Math.max(80, yBottom - yTop);
+  ctx.save();
+
+  // 1. Semi-transparent energy field background
+  const bgGrad = ctx.createLinearGradient(sx, 0, sx + width, 0);
+  bgGrad.addColorStop(0, 'rgba(234, 88, 12, 0.12)');
+  bgGrad.addColorStop(0.5, 'rgba(245, 158, 11, 0.32)');
+  bgGrad.addColorStop(1, 'rgba(234, 88, 12, 0.12)');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(sx, yTop, width, padHeight);
+
+  // 2. Neon edge glowing strips
+  ctx.save();
+  ctx.shadowColor = '#f59e0b';
+  ctx.shadowBlur = 10;
+  ctx.strokeStyle = '#f59e0b';
+  ctx.lineWidth = 3.0;
+
+  ctx.beginPath();
+  ctx.moveTo(sx, yTop);
+  ctx.lineTo(sx, yBottom);
+  ctx.moveTo(sx + width, yTop);
+  ctx.lineTo(sx + width, yBottom);
+  ctx.stroke();
+  ctx.restore();
+
+  // 3. Animated scrolling glowing chevrons (>>>)
+  const rowSpacing = 44;
+  const numRows = Math.floor(padHeight / rowSpacing);
+  const scrollOffset = (timestamp * 0.09) % 22;
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(250, 204, 21, 0.9)';
+  ctx.shadowBlur = 8;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  for (let r = 0; r < numRows; r++) {
+    const cy = yTop + 24 + r * rowSpacing;
+    // Draw 3 chevron arrows pointing right
+    for (let i = 0; i < 3; i++) {
+      const ax = sx + 14 + i * 18 + scrollOffset;
+      if (ax < sx + 8 || ax > sx + width - 8) continue;
+
+      ctx.strokeStyle = i === 1 ? '#fef08a' : '#facc15';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(ax - 7, cy - 10);
+      ctx.lineTo(ax + 3, cy);
+      ctx.lineTo(ax - 7, cy + 10);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+
+  // 4. "BOOST" floating indicator tags at top and bottom
+  [yTop + 14, yBottom - 14].forEach((tagY) => {
+    ctx.save();
+    ctx.font = '900 10px system-ui, sans-serif';
+    ctx.fillStyle = '#fef08a';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.8)';
+    ctx.shadowBlur = 4;
+    ctx.fillText('⚡ BOOST', sx + width / 2, tagY);
+    ctx.restore();
+  });
+
+  ctx.restore();
+}
+
+/**
+ * Procedural Subtle Whirlpool Micro-Hazard.
+ * Rotating water vortex with swirling spiral arms and foaming rim.
+ */
+function drawWhirlpool(ctx, sx, sy, radius, timestamp) {
+  ctx.save();
+
+  // 1. Dark center vortex gradient
+  const vortexGrad = ctx.createRadialGradient(sx, sy, 2, sx, sy, radius * 1.25);
+  vortexGrad.addColorStop(0, 'rgba(2, 22, 48, 0.92)');
+  vortexGrad.addColorStop(0.5, 'rgba(3, 105, 161, 0.45)');
+  vortexGrad.addColorStop(1, 'rgba(2, 132, 199, 0)');
+  ctx.fillStyle = vortexGrad;
+  ctx.beginPath();
+  ctx.arc(sx, sy, radius * 1.25, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 2. Rotating spiral arms
+  const angle = timestamp * 0.0032;
+  ctx.translate(sx, sy);
+  ctx.rotate(angle);
+
+  for (let a = 0; a < 3; a++) {
+    ctx.save();
+    ctx.rotate((a * Math.PI * 2) / 3);
+    ctx.beginPath();
+    for (let t = 0.5; t <= Math.PI * 1.4; t += 0.15) {
+      const r = (radius * 0.22) + (t / (Math.PI * 1.4)) * (radius * 0.78);
+      const px = Math.cos(t) * r;
+      const py = Math.sin(t) * r;
+      if (t === 0.5) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.strokeStyle = 'rgba(224, 242, 254, 0.75)';
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 3. Central suction sinkhole
+  ctx.fillStyle = '#02182b';
+  ctx.beginPath();
+  ctx.arc(0, 0, radius * 0.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+/**
+ * Procedural Breaching Whale Hazard.
+ * Warning shadow silhouette -> cartoon 2D vector whale breach arc with blowhole spray -> impact splash shockwaves.
+ */
+function drawBreachingWhale(ctx, whaleEvent, camX, height, timestamp) {
+  if (!whaleEvent || whaleEvent.state === 'IDLE' || whaleEvent.state === 'DONE') return;
+
+  // 1. Warning Phase: Subtle dark silhouette passing under the water 1.5s prior
+  if (whaleEvent.state === 'WARNING') {
+    const wx = whaleEvent.x - camX;
+    const wy = whaleEvent.y;
+    const p = Math.min(1.0, whaleEvent.timer / (whaleEvent.warningDuration || 1.5));
+    const pulse = 0.35 + Math.sin(p * Math.PI * 4) * 0.15;
+
+    ctx.save();
+    ctx.fillStyle = `rgba(1, 22, 45, ${pulse})`;
+    ctx.beginPath();
+    ctx.ellipse(wx, wy, 88, 32, 0.05, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Concentric underwater displacement ripples
+    const ripR = ((whaleEvent.timer * 40) % 50) + 15;
+    ctx.strokeStyle = `rgba(186, 230, 253, ${(1.0 - ripR / 65) * 0.4})`;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.ellipse(wx, wy, ripR * 1.7, ripR * 0.65, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Floating warning bubble dots
+    for (let b = 0; b < 5; b++) {
+      const bx = wx - 40 + b * 20 + Math.sin(timestamp * 0.008 + b) * 8;
+      const by = wy - 10 + Math.cos(timestamp * 0.01 + b) * 6;
+      ctx.fillStyle = 'rgba(224, 242, 254, 0.45)';
+      ctx.beginPath();
+      ctx.arc(bx, by, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+    return;
+  }
+
+  // 2. Breach Phase: Cartoon 2D whale arcing upward out of the water
+  if (whaleEvent.state === 'BREACH') {
+    const p = Math.min(1.0, whaleEvent.timer / (whaleEvent.breachDuration || 2.2));
+    const startX = whaleEvent.startX || (whaleEvent.x - 120);
+    const endX = whaleEvent.endX || (whaleEvent.x + 120);
+    const curWorldX = startX + (endX - startX) * p;
+
+    const arcHeight = whaleEvent.arcHeight || 115;
+    const arcY = Math.sin(p * Math.PI) * arcHeight;
+    const curWorldY = whaleEvent.y - arcY;
+
+    const sx = curWorldX - camX;
+    const sy = curWorldY;
+
+    // Pitch tilt angle aligned with trajectory
+    const vx = endX - startX;
+    const vy = -Math.cos(p * Math.PI) * Math.PI * arcHeight;
+    const tiltAngle = Math.atan2(vy, vx) * 0.62;
+
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(tiltAngle);
+
+    // 2a. Whale Body (Slate Navy/Blue curved whale silhouette)
+    ctx.fillStyle = '#1e293b';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.moveTo(-55, -2);
+    ctx.quadraticCurveTo(-20, -28, 25, -24);
+    ctx.quadraticCurveTo(55, -18, 58, -4);
+    ctx.quadraticCurveTo(56, 18, 30, 20);
+    ctx.quadraticCurveTo(-15, 22, -55, 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // 2b. White Pleated Belly
+    ctx.fillStyle = '#f8fafc';
+    ctx.beginPath();
+    ctx.moveTo(-35, 12);
+    ctx.quadraticCurveTo(-5, 20, 30, 20);
+    ctx.quadraticCurveTo(50, 16, 56, 2);
+    ctx.quadraticCurveTo(35, 8, 10, 8);
+    ctx.quadraticCurveTo(-20, 8, -35, 12);
+    ctx.closePath();
+    ctx.fill();
+
+    // Throat pleat lines
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 1.0;
+    for (let pl = -15; pl <= 35; pl += 12) {
+      ctx.beginPath();
+      ctx.moveTo(pl, 9);
+      ctx.lineTo(pl + 6, 17);
+      ctx.stroke();
+    }
+
+    // 2c. Tail Fluke (Two graceful fins flaring backwards)
+    ctx.fillStyle = '#1e293b';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-52, 2);
+    ctx.quadraticCurveTo(-72, -18, -82, -16);
+    ctx.quadraticCurveTo(-74, -4, -62, 2);
+    ctx.quadraticCurveTo(-74, 8, -82, 20);
+    ctx.quadraticCurveTo(-72, 22, -52, 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // 2d. Pectoral Fin
+    ctx.fillStyle = '#334155';
+    ctx.beginPath();
+    ctx.moveTo(-2, 10);
+    ctx.quadraticCurveTo(12, 28, 6, 32);
+    ctx.quadraticCurveTo(-4, 26, -6, 12);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // 2e. Cute cartoon eye
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(38, -6, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.arc(39.5, -6, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(40.5, -7.2, 1.0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 2f. Blowhole Spray Fountain Mist shooting upward from head
+    ctx.save();
+    ctx.translate(22, -26);
+    ctx.fillStyle = 'rgba(224, 242, 254, 0.8)';
+    for (let sp = 0; sp < 8; sp++) {
+      const spAngle = -Math.PI / 2 + (sp - 3.5) * 0.16;
+      const spDist = 18 + Math.sin(timestamp * 0.025 + sp) * 9;
+      const px = Math.cos(spAngle) * spDist;
+      const py = Math.sin(spAngle) * spDist;
+      ctx.beginPath();
+      ctx.arc(px, py, 2.8 + (sp % 3) * 0.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    ctx.restore();
+    return;
+  }
+
+  // 3. Splash Phase: Impact spray shockwave rings and water droplet burst
+  if (whaleEvent.state === 'SPLASH') {
+    const p = Math.min(1.0, whaleEvent.timer / (whaleEvent.splashDuration || 1.2));
+    const sx = (whaleEvent.splashX || whaleEvent.endX || whaleEvent.x) - camX;
+    const sy = whaleEvent.splashY || whaleEvent.y;
+    const maxR = 95;
+    const curR = 15 + p * maxR;
+    const alpha = Math.max(0, 1.0 - p);
+
+    ctx.save();
+    // Primary white foam shockwave ring
+    ctx.strokeStyle = `rgba(255, 255, 255, ${alpha * 0.95})`;
+    ctx.lineWidth = Math.max(1, 4.5 * (1 - p * 0.6));
+    ctx.beginPath();
+    ctx.ellipse(sx, sy, curR, curR * 0.45, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Secondary cyan shockwave ring
+    ctx.strokeStyle = `rgba(56, 189, 248, ${alpha * 0.8})`;
+    ctx.lineWidth = Math.max(1, 3.0 * (1 - p * 0.5));
+    ctx.beginPath();
+    ctx.ellipse(sx, sy, curR * 0.68, curR * 0.32, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Explosive water droplet spray
+    for (let d = 0; d < 16; d++) {
+      const a = (d / 16) * Math.PI * 2;
+      const r = curR * 0.88 + Math.sin(d * 5) * 12;
+      const dx = sx + Math.cos(a) * r;
+      const dy = sy + Math.sin(a) * (r * 0.45) - p * 28;
+      ctx.fillStyle = `rgba(224, 242, 254, ${alpha})`;
+      ctx.beginPath();
+      ctx.arc(dx, dy, 2.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
   }
 }
@@ -631,6 +970,33 @@ export default function RaceCanvas({ simulation, isProjectorMode = false }) {
         ctx.restore();
       }
 
+      // 4b. Render Whirlpools (Subtle Micro-Hazards)
+      if (simulation && Array.isArray(simulation.whirlpools)) {
+        simulation.whirlpools.forEach((wp) => {
+          const sx = wp.x - camX;
+          if (sx > -100 && sx < width + 100) {
+            drawWhirlpool(ctx, sx, wp.y, wp.radius || 38, safeNow);
+          }
+        });
+      }
+
+      // 4c. Render CTR-Style Turbo Boost Ramps
+      if (simulation && Array.isArray(simulation.boostRamps)) {
+        const topPadding = 95;
+        const bottomPadding = 95;
+        simulation.boostRamps.forEach((ramp) => {
+          const sx = ramp.x - camX;
+          if (sx > -120 && sx < width + 120) {
+            drawBoostRamp(ctx, sx, topPadding - 10, height - bottomPadding + 10, ramp.width || 68, safeNow);
+          }
+        });
+      }
+
+      // 4d. Render Breaching Whale Warning Shadow (1.5s prior to breach)
+      if (simulation && simulation.whaleEvent && simulation.whaleEvent.state === 'WARNING') {
+        drawBreachingWhale(ctx, simulation.whaleEvent, camX, height, safeNow);
+      }
+
       // 5. Render Ripples
       ctx.save();
       ripplesRef.current.forEach((r) => {
@@ -816,16 +1182,28 @@ export default function RaceCanvas({ simulation, isProjectorMode = false }) {
           const swimCadence = duck.isTurbo ? 0.022 : 0.014;
           const swimBob = Math.sin(safeNow * swimCadence + duckIdx * 2.2) * (duck.isTurbo ? 4.5 : 2.6);
           const bobOffset = isRacing ? (baseFloat * 0.35 + swimBob) : baseFloat;
-          const drawY = rawDuckY + (isFinite(bobOffset) ? bobOffset : 0);
+
+          // CTR Boost Ramp Jump Curve (1.35x scale & -18px vertical arc)
+          let jumpOffsetY = 0;
+          let jumpScale = 1.0;
+          if (duck.rampJumpTimer > 0 && duck.rampJumpDuration > 0) {
+            const jumpP = 1.0 - (duck.rampJumpTimer / duck.rampJumpDuration);
+            jumpOffsetY = Math.sin(jumpP * Math.PI) * -18;
+            jumpScale = 1.0 + Math.sin(jumpP * Math.PI) * 0.35;
+          }
+
+          const drawY = rawDuckY + (isFinite(bobOffset) ? bobOffset : 0) + jumpOffsetY;
 
           if (!isFinite(drawY)) return;
 
-          // Body Rotation (Wiggle & Braking Tilt):
+          // Body Rotation (Wiggle, Braking Tilt, Whirlpool Spin & Splash Startle):
           const wiggleAmplitude = duck.isTurbo ? 0.095 : 0.055;
           const bodyWiggle = isRacing ? Math.sin(safeNow * swimCadence + duckIdx * 2.2) * wiggleAmplitude : floatTilt;
           const rawTilt = typeof duck.tilt === 'number' && isFinite(duck.tilt) ? duck.tilt : 0;
           const brakeTilt = typeof duck.brakeTilt === 'number' && isFinite(duck.brakeTilt) ? duck.brakeTilt : 0;
-          const totalRotation = rawTilt + brakeTilt + (isFinite(bodyWiggle) ? bodyWiggle : 0);
+          const spinRotation = typeof duck.spinAngle === 'number' && isFinite(duck.spinAngle) ? duck.spinAngle : 0;
+          const startleWobble = (duck.startleTimer > 0) ? Math.sin(safeNow * 0.08 + duckIdx) * 0.32 : 0;
+          const totalRotation = rawTilt + brakeTilt + spinRotation + startleWobble + (isFinite(bodyWiggle) ? bodyWiggle : 0);
 
           // Speed-Based Stretch (Squash & Stretch):
           let stretchX = 1.0;
@@ -840,6 +1218,10 @@ export default function RaceCanvas({ simulation, isProjectorMode = false }) {
             stretchX = 1.0 + speedRatio * 0.05;
             stretchY = 1.0 - speedRatio * 0.04;
           }
+
+          // Combined Scale including Jump Curve
+          const appliedScaleX = stretchX * jumpScale;
+          const appliedScaleY = stretchY * jumpScale;
 
           // Render 2D Vector Duck with fallback protection
           try {
@@ -865,9 +1247,11 @@ export default function RaceCanvas({ simulation, isProjectorMode = false }) {
               isFinite(totalRotation) ? totalRotation : 0,
               {
                 isTurbo: Boolean(duck.isTurbo),
+                isRampBoosting: Boolean(duck.isRampBoosting),
+                isStartled: Boolean(duck.startleTimer > 0),
                 wingAngle: isFinite(currentWingAngle) ? currentWingAngle : 0,
-                scaleX: isFinite(stretchX) ? stretchX : 1.0,
-                scaleY: isFinite(stretchY) ? stretchY : 1.0,
+                scaleX: isFinite(appliedScaleX) ? appliedScaleX : 1.0,
+                scaleY: isFinite(appliedScaleY) ? appliedScaleY : 1.0,
                 isLeader: isLeaderDuck,
                 safeNow,
                 isBraking: isBrakingDuck,
@@ -887,11 +1271,17 @@ export default function RaceCanvas({ simulation, isProjectorMode = false }) {
 
             const text = `${duck.rank || (duckIdx + 1)}. ${duck.name || 'Duck'}`;
             const isLeaderDuck = Boolean(isRacing && currentLeader && duck.id === currentLeader.id);
-            const prefix = duck.isBraking
-              ? '🛑 '
-              : (isLeaderDuck
-                ? '😰 '
-                : (duck.rank === 1 ? '👑 ' : (duck.isTurbo ? '⚡ ' : '')));
+            const prefix = duck.startleTimer > 0
+              ? '😵 '
+              : (duck.isSpinning
+                ? '🌀 '
+                : (duck.isRampBoosting
+                  ? '🚀 '
+                  : (duck.isBraking
+                    ? '🛑 '
+                    : (isLeaderDuck
+                      ? '😰 '
+                      : (duck.rank === 1 ? '👑 ' : (duck.isTurbo ? '⚡ ' : ''))))));
             const fullLabel = prefix + text;
 
             // Shift Name Placement: left of the duck
@@ -929,6 +1319,11 @@ export default function RaceCanvas({ simulation, isProjectorMode = false }) {
             ctx.restore();
           }
         });
+
+        // 8. Render Breaching Whale Body, Blowhole Mist & Impact Splash (Over water & ducks)
+        if (simulation && simulation.whaleEvent && (simulation.whaleEvent.state === 'BREACH' || simulation.whaleEvent.state === 'SPLASH')) {
+          drawBreachingWhale(ctx, simulation.whaleEvent, camX, height, safeNow);
+        }
       }
 
       animationId = requestAnimationFrame(render);

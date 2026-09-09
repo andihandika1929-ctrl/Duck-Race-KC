@@ -52,6 +52,22 @@ export class Duck {
     this.finished = false;
     this.finishTime = null;
 
+    // Interactive track mechanics
+    this.isRampBoosting = false;
+    this.rampBoostTimer = 0;
+    this.rampJumpTimer = 0;
+    this.rampJumpDuration = 0.75;
+    this.passedRampIds = [];
+
+    this.isSpinning = false;
+    this.spinTimer = 0;
+    this.spinDuration = 0.5;
+    this.spinAngle = 0;
+    this.passedWhirlpoolIds = [];
+
+    this.isStartled = false;
+    this.startleTimer = 0;
+
     this.updateLane(this.index, totalCount, canvasHeight);
     this.y = isFinite(this.targetY) ? this.targetY : 150;
   }
@@ -90,6 +106,30 @@ export class Duck {
     this.stumbleTime = 0;
   }
 
+  triggerRampBoost(duration = 1.2, power = 2.2) {
+    this.isRampBoosting = true;
+    this.rampBoostTimer = duration;
+    this.rampJumpTimer = 0.75;
+    this.rampJumpDuration = 0.75;
+    this.speedMultiplier = power;
+    this.isTurbo = true;
+    this.isStumbling = false;
+    this.stumbleTime = 0;
+  }
+
+  triggerWhirlpoolSpin(duration = 0.5) {
+    if (this.isSpinning) return;
+    this.isSpinning = true;
+    this.spinTimer = duration;
+    this.spinDuration = duration;
+    this.spinAngle = 0;
+  }
+
+  triggerStartle(duration = 0.4) {
+    this.isStartled = true;
+    this.startleTimer = duration;
+  }
+
   triggerStumble(duration = 0.8) {
     if (this.isTurbo) return;
     this.stumbleTime = duration;
@@ -99,12 +139,25 @@ export class Duck {
 }
 
 export class RaceSimulation {
-  constructor({ trackDistance = 5460, duration = 20, onOvertake, onWinnerCrossed } = {}) {
+  constructor({
+    trackDistance = 5460,
+    duration = 20,
+    onOvertake,
+    onWinnerCrossed,
+    onRampBoost,
+    onWhaleBreach,
+    onWhaleSplash,
+    onWhirlpool,
+  } = {}) {
     this.startDistance = START_LINE_X;
     this.trackDistance = trackDistance || 5460;
     this.targetDuration = duration;
     this.onOvertake = onOvertake || (() => {});
     this.onWinnerCrossed = onWinnerCrossed || (() => {});
+    this.onRampBoost = onRampBoost || (() => {});
+    this.onWhaleBreach = onWhaleBreach || (() => {});
+    this.onWhaleSplash = onWhaleSplash || (() => {});
+    this.onWhirlpool = onWhirlpool || (() => {});
 
     this.ducks = [];
     this.elapsedTime = 0;
@@ -114,6 +167,61 @@ export class RaceSimulation {
 
     this.lastLeaderId = null;
     this.turboCooldown = 0.8;
+
+    this._initTrackElements();
+  }
+
+  _initTrackElements(canvasHeight) {
+    const rawH = typeof canvasHeight === 'number' && isFinite(canvasHeight) && canvasHeight > 0
+      ? canvasHeight
+      : (typeof window !== 'undefined' ? window.innerHeight : 600);
+    const h = Math.max(300, rawH);
+    const topPadding = 95;
+    const bottomPadding = 95;
+    const usable = Math.max(120, h - topPadding - bottomPadding);
+    const swimDistance = Math.max(1, this.trackDistance - this.startDistance);
+
+    // 1. CTR Boost Ramps (placed at 30%, 65%, 85% track distance)
+    this.boostRamps = [
+      { id: 0, progress: 0.30, x: this.startDistance + swimDistance * 0.30, width: 68 },
+      { id: 1, progress: 0.65, x: this.startDistance + swimDistance * 0.65, width: 68 },
+      { id: 2, progress: 0.85, x: this.startDistance + swimDistance * 0.85, width: 68 },
+    ];
+
+    // 2. Whirlpools (placed at 22% and 72% track distance on staggered lanes)
+    this.whirlpools = [
+      {
+        id: 0,
+        progress: 0.22,
+        x: this.startDistance + swimDistance * 0.22,
+        y: topPadding + usable * 0.32,
+        radius: 38,
+      },
+      {
+        id: 1,
+        progress: 0.72,
+        x: this.startDistance + swimDistance * 0.72,
+        y: topPadding + usable * 0.70,
+        radius: 38,
+      },
+    ];
+
+    // 3. Breaching Whale Hazard Event (mid-race around 46%-58% progress)
+    this.whaleTriggerProgress = 0.46 + Math.random() * 0.10;
+    this.whaleEvent = {
+      state: 'IDLE', // 'IDLE' | 'WARNING' | 'BREACH' | 'SPLASH' | 'DONE'
+      timer: 0,
+      warningDuration: 1.5,
+      breachDuration: 2.2,
+      splashDuration: 1.2,
+      x: 0,
+      y: 0,
+      startX: 0,
+      endX: 0,
+      arcHeight: 115,
+      splashX: 0,
+      splashY: 0,
+    };
   }
 
   initRace(names, canvasHeight) {
@@ -124,6 +232,8 @@ export class RaceSimulation {
     this.winner = null;
     this.lastLeaderId = null;
     this.turboCooldown = 0.8;
+
+    this._initTrackElements(canvasHeight);
 
     const count = names.length;
     this.ducks = names.map((name, i) => new Duck(i + 1, name, i, count, canvasHeight));
@@ -150,6 +260,59 @@ export class RaceSimulation {
         this.onOvertake(leader);
       }
       this.lastLeaderId = leader.id;
+    }
+
+    // Whale Breaching Hazard Event Lifecycle
+    if (this.whaleEvent) {
+      const rawH = typeof canvasHeight === 'number' && isFinite(canvasHeight) && canvasHeight > 0
+        ? canvasHeight
+        : (typeof window !== 'undefined' ? window.innerHeight : 600);
+      const topPadding = 95;
+      const bottomPadding = 95;
+      const usable = Math.max(120, rawH - topPadding - bottomPadding);
+
+      if (this.whaleEvent.state === 'IDLE') {
+        if (progress >= this.whaleTriggerProgress && !this.isFinished) {
+          this.whaleEvent.state = 'WARNING';
+          this.whaleEvent.timer = 0;
+          const targetX = leader ? leader.x + 220 : (this.startDistance + swimDistance * 0.52);
+          this.whaleEvent.x = targetX;
+          this.whaleEvent.y = topPadding + usable * (0.34 + Math.random() * 0.32);
+          this.whaleEvent.startX = targetX - 120;
+          this.whaleEvent.endX = targetX + 120;
+        }
+      } else if (this.whaleEvent.state === 'WARNING') {
+        this.whaleEvent.timer += dt;
+        if (this.whaleEvent.timer >= this.whaleEvent.warningDuration) {
+          this.whaleEvent.state = 'BREACH';
+          this.whaleEvent.timer = 0;
+          this.onWhaleBreach();
+        }
+      } else if (this.whaleEvent.state === 'BREACH') {
+        this.whaleEvent.timer += dt;
+        if (this.whaleEvent.timer >= this.whaleEvent.breachDuration) {
+          this.whaleEvent.state = 'SPLASH';
+          this.whaleEvent.timer = 0;
+          this.whaleEvent.splashX = this.whaleEvent.endX;
+          this.whaleEvent.splashY = this.whaleEvent.y;
+          this.onWhaleSplash(this.whaleEvent.splashX, this.whaleEvent.splashY);
+
+          // Startle ducks directly caught in splash zone
+          for (let j = 0; j < this.ducks.length; j++) {
+            const d = this.ducks[j];
+            const dx = Math.abs(d.x - this.whaleEvent.splashX);
+            const dy = Math.abs(d.y - this.whaleEvent.splashY);
+            if (dx < 140 && dy < 95) {
+              d.triggerStartle(0.4);
+            }
+          }
+        }
+      } else if (this.whaleEvent.state === 'SPLASH') {
+        this.whaleEvent.timer += dt;
+        if (this.whaleEvent.timer >= this.whaleEvent.splashDuration) {
+          this.whaleEvent.state = 'DONE';
+        }
+      }
     }
 
     // Final stretch check: when leader has covered >= 72% of the swim course or progress >= 0.72
@@ -198,9 +361,40 @@ export class RaceSimulation {
       }
 
       // Update timers
+      if (duck.rampBoostTimer > 0) {
+        duck.rampBoostTimer -= dt;
+        if (duck.rampJumpTimer > 0) {
+          duck.rampJumpTimer -= dt;
+        }
+        if (duck.rampBoostTimer <= 0) {
+          duck.isRampBoosting = false;
+          if (duck.turboTime <= 0) {
+            duck.isTurbo = false;
+            duck.speedMultiplier = 1.0;
+          }
+        }
+      }
+
+      if (duck.spinTimer > 0) {
+        duck.spinTimer -= dt;
+        const spinP = 1.0 - Math.max(0, duck.spinTimer / duck.spinDuration);
+        duck.spinAngle = spinP * Math.PI * 2;
+        if (duck.spinTimer <= 0) {
+          duck.isSpinning = false;
+          duck.spinAngle = 0;
+        }
+      }
+
+      if (duck.startleTimer > 0) {
+        duck.startleTimer -= dt;
+        if (duck.startleTimer <= 0) {
+          duck.isStartled = false;
+        }
+      }
+
       if (duck.turboTime > 0) {
         duck.turboTime -= dt;
-        if (duck.turboTime <= 0) {
+        if (duck.turboTime <= 0 && !duck.isRampBoosting) {
           duck.isTurbo = false;
           duck.speedMultiplier = 1.0;
         }
@@ -210,6 +404,35 @@ export class RaceSimulation {
         if (duck.stumbleTime <= 0) {
           duck.isStumbling = false;
           duck.speedMultiplier = 1.0;
+        }
+      }
+
+      // Check collision with CTR Boost Ramps
+      if (this.boostRamps && Array.isArray(this.boostRamps)) {
+        for (let r = 0; r < this.boostRamps.length; r++) {
+          const ramp = this.boostRamps[r];
+          if (duck.x >= ramp.x && duck.x <= ramp.x + ramp.width + 30) {
+            if (!duck.passedRampIds.includes(ramp.id)) {
+              duck.passedRampIds.push(ramp.id);
+              duck.triggerRampBoost(1.2, 2.2);
+              this.onRampBoost(duck, ramp);
+            }
+          }
+        }
+      }
+
+      // Check collision with Whirlpools
+      if (this.whirlpools && Array.isArray(this.whirlpools)) {
+        for (let w = 0; w < this.whirlpools.length; w++) {
+          const wp = this.whirlpools[w];
+          const distToWp = Math.hypot(duck.x - wp.x, duck.y - wp.y);
+          if (distToWp < wp.radius + 15) {
+            if (!duck.passedWhirlpoolIds.includes(wp.id)) {
+              duck.passedWhirlpoolIds.push(wp.id);
+              duck.triggerWhirlpoolSpin(0.5);
+              this.onWhirlpool(duck, wp);
+            }
+          }
         }
       }
 
@@ -229,7 +452,16 @@ export class RaceSimulation {
         climax = Math.sin(duck.id * 5.2 + this.elapsedTime * 6) * 0.14;
       }
 
-      const totalMult = duck.speedMultiplier + strokeWave + slipstream + climax;
+      // Hazard speed dampeners
+      let hazardMultiplier = 1.0;
+      if (duck.isSpinning) {
+        hazardMultiplier *= 0.68; // Whirlpool mild dampener
+      }
+      if (duck.isStartled) {
+        hazardMultiplier *= 0.35; // Startled by whale breach splash
+      }
+
+      const totalMult = (duck.speedMultiplier + strokeWave + slipstream + climax) * hazardMultiplier;
       const timingCorrection = this._computeTimingCorrection(leader, progress, nominalSpeed);
 
       duck.currentSpeed = Math.max(nominalSpeed * 0.35, nominalSpeed * totalMult * timingCorrection);
@@ -365,6 +597,8 @@ export class RaceSimulation {
     this.winner = null;
     this.lastLeaderId = null;
 
+    this._initTrackElements();
+
     this.ducks.forEach((duck, i) => {
       duck.x = this.startDistance;
       duck.y = duck.targetY;
@@ -378,6 +612,16 @@ export class RaceSimulation {
       duck.isBraking = false;
       duck.brakeIntensity = 0;
       duck.brakeTilt = 0;
+      duck.isRampBoosting = false;
+      duck.rampBoostTimer = 0;
+      duck.rampJumpTimer = 0;
+      duck.passedRampIds = [];
+      duck.isSpinning = false;
+      duck.spinTimer = 0;
+      duck.spinAngle = 0;
+      duck.passedWhirlpoolIds = [];
+      duck.isStartled = false;
+      duck.startleTimer = 0;
       duck.finished = false;
       duck.finishTime = null;
       duck.rank = i + 1;

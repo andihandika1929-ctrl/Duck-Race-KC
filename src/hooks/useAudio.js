@@ -60,6 +60,18 @@ export function useAudio() {
     audioEngine.stopHeartbeat();
   }, []);
 
+  const playBoostSwoosh = useCallback(() => {
+    audioEngine.playBoostSwoosh();
+  }, []);
+
+  const playWaterSplash = useCallback(() => {
+    audioEngine.playWaterSplash();
+  }, []);
+
+  const playWhirlpoolSpin = useCallback(() => {
+    audioEngine.playWhirlpoolSpin();
+  }, []);
+
   // Unlock audio on initial user interaction
   useEffect(() => {
     const handleGesture = () => {
@@ -92,5 +104,8 @@ export function useAudio() {
     startHeartbeat,
     updateHeartbeat,
     stopHeartbeat,
+    playBoostSwoosh,
+    playWaterSplash,
+    playWhirlpoolSpin,
   };
 }

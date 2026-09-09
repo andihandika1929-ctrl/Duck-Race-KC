@@ -16,8 +16,10 @@ class AudioEngine {
     this.ambienceGain = null;
     this.isAmbienceActive = false;
 
-    // Rate-limiter for synthesized quacks
+    // Rate-limiter for synthesized quacks and SFX
     this.lastQuackTimestamp = 0;
+    this.lastBoostTimestamp = 0;
+    this.lastWhirlpoolTimestamp = 0;
 
     // Procedural Climax Heartbeat Synth
     this.heartbeatTimer = null;
@@ -429,6 +431,151 @@ class AudioEngine {
         osc.start(t + 0.5);
         osc.stop(t + 1.82);
       });
+    } catch (_) {}
+  }
+
+  /**
+   * CTR-Style high-pitch synth boost swoosh.
+   */
+  playBoostSwoosh() {
+    if (!this.ctx || this.isMuted) return;
+    const now = performance.now();
+    if (now - this.lastBoostTimestamp < 120) return;
+    this.lastBoostTimestamp = now;
+
+    try {
+      const t = this.ctx.currentTime;
+
+      // Primary ascending whoosh tone
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      const filter = this.ctx.createBiquadFilter();
+
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(320, t);
+      osc.frequency.exponentialRampToValueAtTime(1550, t + 0.32);
+
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(450, t);
+      filter.frequency.exponentialRampToValueAtTime(2200, t + 0.32);
+      filter.Q.setValueAtTime(3.5, t);
+
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(0.24, t + 0.04);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.42);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.masterGain);
+
+      osc.start(t);
+      osc.stop(t + 0.44);
+
+      // Secondary crystal harmonic chime
+      const chime = this.ctx.createOscillator();
+      const chimeGain = this.ctx.createGain();
+      chime.type = 'sine';
+      chime.frequency.setValueAtTime(880, t + 0.02);
+      chime.frequency.exponentialRampToValueAtTime(1760, t + 0.28);
+
+      chimeGain.gain.setValueAtTime(0.001, t + 0.02);
+      chimeGain.gain.linearRampToValueAtTime(0.12, t + 0.06);
+      chimeGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+
+      chime.connect(chimeGain);
+      chimeGain.connect(this.masterGain);
+
+      chime.start(t + 0.02);
+      chime.stop(t + 0.36);
+    } catch (_) {}
+  }
+
+  /**
+   * Deep water splash and spray burst for whale re-entry.
+   */
+  playWaterSplash() {
+    if (!this.ctx || this.isMuted) return;
+    try {
+      const t = this.ctx.currentTime;
+
+      // 1. Deep impact sub-bass thump
+      const sub = this.ctx.createOscillator();
+      const subGain = this.ctx.createGain();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(95, t);
+      sub.frequency.exponentialRampToValueAtTime(32, t + 0.55);
+
+      subGain.gain.setValueAtTime(0.001, t);
+      subGain.gain.linearRampToValueAtTime(0.35, t + 0.03);
+      subGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.65);
+
+      sub.connect(subGain);
+      subGain.connect(this.masterGain);
+      sub.start(t);
+      sub.stop(t + 0.66);
+
+      // 2. High-volume pink/white water spray foam burst
+      const buffer = this._createNoiseBuffer();
+      if (buffer) {
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = buffer;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(1600, t);
+        filter.frequency.exponentialRampToValueAtTime(380, t + 0.7);
+
+        const noiseGain = this.ctx.createGain();
+        noiseGain.gain.setValueAtTime(0.001, t);
+        noiseGain.gain.linearRampToValueAtTime(0.28, t + 0.05);
+        noiseGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.75);
+
+        noise.connect(filter);
+        filter.connect(noiseGain);
+        noiseGain.connect(this.masterGain);
+
+        noise.start(t);
+        noise.stop(t + 0.78);
+      }
+    } catch (_) {}
+  }
+
+  /**
+   * Playful bubbly liquid whirl when spinning in a whirlpool.
+   */
+  playWhirlpoolSpin() {
+    if (!this.ctx || this.isMuted) return;
+    const now = performance.now();
+    if (now - this.lastWhirlpoolTimestamp < 180) return;
+    this.lastWhirlpoolTimestamp = now;
+
+    try {
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const lfo = this.ctx.createOscillator();
+      const lfoGain = this.ctx.createGain();
+      const gain = this.ctx.createGain();
+
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(720, t);
+      osc.frequency.exponentialRampToValueAtTime(340, t + 0.45);
+
+      // Fast liquid vibrato
+      lfo.frequency.setValueAtTime(16, t);
+      lfoGain.gain.setValueAtTime(45, t);
+      lfo.connect(osc.frequency);
+
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(0.18, t + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.48);
+
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+
+      lfo.start(t);
+      osc.start(t);
+      lfo.stop(t + 0.5);
+      osc.stop(t + 0.5);
     } catch (_) {}
   }
 }
