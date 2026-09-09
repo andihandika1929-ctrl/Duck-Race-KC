@@ -72,6 +72,10 @@ export function useAudio() {
     audioEngine.playWhirlpoolSpin();
   }, []);
 
+  const playMysteryBoxChime = useCallback(() => {
+    audioEngine.playMysteryBoxChime();
+  }, []);
+
   // Unlock audio on initial user interaction
   useEffect(() => {
     const handleGesture = () => {
@@ -107,5 +111,6 @@ export function useAudio() {
     playBoostSwoosh,
     playWaterSplash,
     playWhirlpoolSpin,
+    playMysteryBoxChime,
   };
 }

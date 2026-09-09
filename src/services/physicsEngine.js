@@ -68,6 +68,9 @@ export class Duck {
     this.isStartled = false;
     this.startleTimer = 0;
 
+    this.lastMysteryRoll = null;
+    this.mysteryTagTimer = 0;
+
     this.updateLane(this.index, totalCount, canvasHeight);
     this.y = isFinite(this.targetY) ? this.targetY : 150;
   }
@@ -148,6 +151,7 @@ export class RaceSimulation {
     onWhaleBreach,
     onWhaleSplash,
     onWhirlpool,
+    onMysteryBox,
   } = {}) {
     this.startDistance = START_LINE_X;
     this.trackDistance = trackDistance || 5460;
@@ -158,6 +162,7 @@ export class RaceSimulation {
     this.onWhaleBreach = onWhaleBreach || (() => {});
     this.onWhaleSplash = onWhaleSplash || (() => {});
     this.onWhirlpool = onWhirlpool || (() => {});
+    this.onMysteryBox = onMysteryBox || (() => {});
 
     this.ducks = [];
     this.elapsedTime = 0;
@@ -181,11 +186,11 @@ export class RaceSimulation {
     const usable = Math.max(120, h - topPadding - bottomPadding);
     const swimDistance = Math.max(1, this.trackDistance - this.startDistance);
 
-    // 1. CTR Boost Ramps (placed at 30%, 65%, 85% track distance)
+    // 1. CTR Boost Ramps (placed at 30%, 55%, 75% track distance)
     this.boostRamps = [
       { id: 0, progress: 0.30, x: this.startDistance + swimDistance * 0.30, width: 68 },
-      { id: 1, progress: 0.65, x: this.startDistance + swimDistance * 0.65, width: 68 },
-      { id: 2, progress: 0.85, x: this.startDistance + swimDistance * 0.85, width: 68 },
+      { id: 1, progress: 0.55, x: this.startDistance + swimDistance * 0.55, width: 68 },
+      { id: 2, progress: 0.75, x: this.startDistance + swimDistance * 0.75, width: 68 },
     ];
 
     // 2. Whirlpools (placed at 22% and 72% track distance on staggered lanes)
@@ -206,7 +211,15 @@ export class RaceSimulation {
       },
     ];
 
-    // 3. Breaching Whale Hazard Event (mid-race around 46%-58% progress)
+    // 3. Floating Mystery (? Boxes) placed across staggered lanes
+    this.mysteryBoxes = [
+      { id: 0, progress: 0.18, x: this.startDistance + swimDistance * 0.18, y: topPadding + usable * 0.25, size: 28, active: true },
+      { id: 1, progress: 0.42, x: this.startDistance + swimDistance * 0.42, y: topPadding + usable * 0.72, size: 28, active: true },
+      { id: 2, progress: 0.62, x: this.startDistance + swimDistance * 0.62, y: topPadding + usable * 0.35, size: 28, active: true },
+      { id: 3, progress: 0.82, x: this.startDistance + swimDistance * 0.82, y: topPadding + usable * 0.68, size: 28, active: true },
+    ];
+
+    // 4. Breaching Whale Hazard Event (mid-race around 46%-58% progress)
     this.whaleTriggerProgress = 0.46 + Math.random() * 0.10;
     this.whaleEvent = {
       state: 'IDLE', // 'IDLE' | 'WARNING' | 'BREACH' | 'SPLASH' | 'DONE'
@@ -392,6 +405,13 @@ export class RaceSimulation {
         }
       }
 
+      if (duck.mysteryTagTimer > 0) {
+        duck.mysteryTagTimer -= dt;
+        if (duck.mysteryTagTimer <= 0) {
+          duck.lastMysteryRoll = null;
+        }
+      }
+
       if (duck.turboTime > 0) {
         duck.turboTime -= dt;
         if (duck.turboTime <= 0 && !duck.isRampBoosting) {
@@ -431,6 +451,30 @@ export class RaceSimulation {
               duck.passedWhirlpoolIds.push(wp.id);
               duck.triggerWhirlpoolSpin(0.5);
               this.onWhirlpool(duck, wp);
+            }
+          }
+        }
+      }
+
+      // Check collision with Floating Mystery (? Boxes)
+      if (this.mysteryBoxes && Array.isArray(this.mysteryBoxes)) {
+        for (let m = 0; m < this.mysteryBoxes.length; m++) {
+          const box = this.mysteryBoxes[m];
+          if (!box.active) continue;
+          const distToBox = Math.hypot(duck.x - box.x, duck.y - box.y);
+          if (distToBox < box.size + 14) {
+            box.active = false;
+            const isRocket = Math.random() < 0.60;
+            if (isRocket) {
+              duck.triggerRampBoost(1.2, 2.4);
+              duck.lastMysteryRoll = 'rocket';
+              duck.mysteryTagTimer = 1.2;
+              this.onMysteryBox(duck, box, 'rocket');
+            } else {
+              duck.triggerStartle(0.4);
+              duck.lastMysteryRoll = 'freeze';
+              duck.mysteryTagTimer = 1.2;
+              this.onMysteryBox(duck, box, 'freeze');
             }
           }
         }
@@ -590,14 +634,14 @@ export class RaceSimulation {
     });
   }
 
-  reset() {
+  reset(canvasHeight) {
     this.elapsedTime = 0;
     this.isRunning = false;
     this.isFinished = false;
     this.winner = null;
     this.lastLeaderId = null;
 
-    this._initTrackElements();
+    this._initTrackElements(canvasHeight);
 
     this.ducks.forEach((duck, i) => {
       duck.x = this.startDistance;
@@ -622,6 +666,8 @@ export class RaceSimulation {
       duck.passedWhirlpoolIds = [];
       duck.isStartled = false;
       duck.startleTimer = 0;
+      duck.lastMysteryRoll = null;
+      duck.mysteryTagTimer = 0;
       duck.finished = false;
       duck.finishTime = null;
       duck.rank = i + 1;

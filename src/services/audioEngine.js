@@ -578,6 +578,33 @@ class AudioEngine {
       osc.stop(t + 0.5);
     } catch (_) {}
   }
+
+  /**
+   * Sparkling mystery box collect / shatter chime.
+   */
+  playMysteryBoxChime() {
+    if (!this.ctx || this.isMuted) return;
+    try {
+      const t = this.ctx.currentTime;
+      const notes = [659.25, 783.99, 987.77, 1318.51]; // E5, G5, B5, E6
+      notes.forEach((freq, i) => {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, t + i * 0.045);
+
+        gain.gain.setValueAtTime(0.001, t + i * 0.045);
+        gain.gain.linearRampToValueAtTime(0.18, t + i * 0.045 + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.045 + 0.18);
+
+        osc.connect(gain);
+        gain.connect(this.masterGain);
+
+        osc.start(t + i * 0.045);
+        osc.stop(t + i * 0.045 + 0.2);
+      });
+    } catch (_) {}
+  }
 }
 
 export const audioEngine = new AudioEngine();

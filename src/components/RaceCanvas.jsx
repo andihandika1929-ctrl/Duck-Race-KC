@@ -507,6 +507,100 @@ function drawWhirlpool(ctx, sx, sy, radius, timestamp) {
 }
 
 /**
+ * Procedural Floating Mystery (? Box).
+ * Floating translucent arcade crate with glowing '?' icon, water wake, and sheen.
+ */
+function drawMysteryBox(ctx, sx, sy, size = 28, timestamp = 0) {
+  ctx.save();
+
+  // Floating bobbing & gentle tilting
+  const bobY = sy + Math.sin(timestamp * 0.005 + sx * 0.08) * 3.5;
+  const bobAngle = Math.sin(timestamp * 0.003 + sx * 0.04) * 0.07;
+
+  // 1. Water shadow beneath crate
+  ctx.fillStyle = 'rgba(2, 34, 64, 0.35)';
+  ctx.beginPath();
+  ctx.ellipse(sx, sy + size * 0.55 + 2, size * 0.65, 4.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.translate(sx, bobY);
+  ctx.rotate(bobAngle);
+
+  // 2. Soft pulsating cyan glow halo
+  const pulse = 0.55 + Math.sin(timestamp * 0.008) * 0.25;
+  ctx.save();
+  ctx.shadowColor = 'rgba(56, 189, 248, 0.85)';
+  ctx.shadowBlur = 10 * pulse;
+
+  // 3. Translucent Crate Body
+  const half = size / 2;
+  const boxGrad = ctx.createLinearGradient(-half, -half, half, half);
+  boxGrad.addColorStop(0, 'rgba(56, 189, 248, 0.65)');
+  boxGrad.addColorStop(0.5, 'rgba(14, 165, 233, 0.45)');
+  boxGrad.addColorStop(1, 'rgba(2, 132, 199, 0.7)');
+  ctx.fillStyle = boxGrad;
+  ctx.beginPath();
+  ctx.roundRect(-half, -half, size, size, 5);
+  ctx.fill();
+
+  // 4. Neon cyan border
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 1.8;
+  ctx.stroke();
+  ctx.restore();
+
+  // 5. Corner metal brackets / rivets
+  ctx.fillStyle = '#fef08a';
+  [
+    [-half + 2, -half + 2],
+    [half - 2, -half + 2],
+    [-half + 2, half - 2],
+    [half - 2, half - 2],
+  ].forEach(([cx, cy]) => {
+    ctx.beginPath();
+    ctx.arc(cx, cy, 1.4, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // 6. Glimmer sheen diagonal stripe
+  const sheenP = (timestamp * 0.0018) % 1.0;
+  const sheenX = -half * 1.5 + sheenP * size * 3;
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(-half, -half, size, size, 5);
+  ctx.clip();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(sheenX, -half - 5);
+  ctx.lineTo(sheenX + 12, half + 5);
+  ctx.stroke();
+  ctx.restore();
+
+  // 7. Glowing Mystery Question Mark '?'
+  const qScale = 1.0 + Math.sin(timestamp * 0.007) * 0.08;
+  ctx.save();
+  ctx.scale(qScale, qScale);
+  ctx.font = '900 16px system-ui, -apple-system, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
+  ctx.shadowBlur = 4;
+  ctx.shadowOffsetX = 1;
+  ctx.shadowOffsetY = 1;
+
+  ctx.strokeStyle = '#0284c7';
+  ctx.lineWidth = 2.5;
+  ctx.strokeText('?', 0, 0.5);
+
+  ctx.fillStyle = '#fef08a';
+  ctx.fillText('?', 0, 0.5);
+  ctx.restore();
+
+  ctx.restore();
+}
+
+/**
  * Procedural Breaching Whale Hazard.
  * Warning shadow silhouette -> cartoon 2D vector whale breach arc with blowhole spray -> impact splash shockwaves.
  */
@@ -706,6 +800,8 @@ export default function RaceCanvas({ simulation, isProjectorMode = false }) {
   const cameraXRef = useRef(0);
   const ripplesRef = useRef([]);
   const splashesRef = useRef([]);
+  const shatterParticlesRef = useRef([]);
+  const brokenBoxIdsRef = useRef(new Set());
   const waterTimeRef = useRef(0);
   const lastRenderTimeRef = useRef(performance.now());
   const lastLoggedCountRef = useRef(-1);
@@ -873,6 +969,46 @@ export default function RaceCanvas({ simulation, isProjectorMode = false }) {
         }
       }
 
+      // Check for newly broken mystery boxes to spawn pixel shatter particles
+      if (simulation && Array.isArray(simulation.mysteryBoxes)) {
+        if (!simulation.isRunning && simulation.elapsedTime === 0 && brokenBoxIdsRef.current.size > 0) {
+          brokenBoxIdsRef.current.clear();
+        }
+        simulation.mysteryBoxes.forEach((box) => {
+          if (!box.active && !brokenBoxIdsRef.current.has(box.id)) {
+            brokenBoxIdsRef.current.add(box.id);
+            for (let p = 0; p < 16; p++) {
+              const angle = Math.random() * Math.PI * 2;
+              const speed = 55 + Math.random() * 125;
+              shatterParticlesRef.current.push({
+                x: box.x,
+                y: box.y,
+                vx: Math.cos(angle) * speed,
+                vy: Math.sin(angle) * speed - 35,
+                size: 3.5 + Math.random() * 4.5,
+                color: Math.random() < 0.45 ? '#38bdf8' : (Math.random() < 0.75 ? '#facc15' : '#ffffff'),
+                alpha: 1.0,
+                rot: Math.random() * Math.PI * 2,
+                vRot: (Math.random() - 0.5) * 14,
+              });
+            }
+          }
+        });
+      }
+
+      // Update active mystery box pixel shatter particles
+      for (let i = shatterParticlesRef.current.length - 1; i >= 0; i--) {
+        const p = shatterParticlesRef.current[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vy += dt * 85;
+        p.rot += p.vRot * dt;
+        p.alpha -= dt * 1.6;
+        if (p.alpha <= 0) {
+          shatterParticlesRef.current.splice(i, 1);
+        }
+      }
+
       // 3. Clear canvas
       ctx.clearRect(0, 0, width, height);
 
@@ -997,6 +1133,18 @@ export default function RaceCanvas({ simulation, isProjectorMode = false }) {
         drawBreachingWhale(ctx, simulation.whaleEvent, camX, height, safeNow);
       }
 
+      // 4e. Render Floating Mystery (? Boxes)
+      if (simulation && Array.isArray(simulation.mysteryBoxes)) {
+        simulation.mysteryBoxes.forEach((box) => {
+          if (box.active) {
+            const sx = box.x - camX;
+            if (sx > -60 && sx < width + 60) {
+              drawMysteryBox(ctx, sx, box.y, box.size || 28, safeNow);
+            }
+          }
+        });
+      }
+
       // 5. Render Ripples
       ctx.save();
       ripplesRef.current.forEach((r) => {
@@ -1023,6 +1171,24 @@ export default function RaceCanvas({ simulation, isProjectorMode = false }) {
         }
       });
       ctx.restore();
+
+      // 5c. Render Mystery Box Pixel Shatter Particles
+      if (shatterParticlesRef.current.length > 0) {
+        ctx.save();
+        shatterParticlesRef.current.forEach((p) => {
+          const sx = p.x - camX;
+          if (sx > -40 && sx < width + 40) {
+            ctx.save();
+            ctx.translate(sx, p.y);
+            ctx.rotate(p.rot);
+            ctx.fillStyle = p.color;
+            ctx.globalAlpha = Math.max(0, Math.min(1.0, p.alpha));
+            ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size);
+            ctx.restore();
+          }
+        });
+        ctx.restore();
+      }
 
       // 6. Render Finish Line (Themed: STAGE / MIC READY)
       if (simulation) {
@@ -1263,6 +1429,46 @@ export default function RaceCanvas({ simulation, isProjectorMode = false }) {
             drawDuck(ctx, screenX, drawY, 32 * baseScale, '#facc15', 0);
           }
 
+          // Floating Mystery Box Outcome Tag above duck head
+          if (duck.mysteryTagTimer > 0 && duck.lastMysteryRoll) {
+            try {
+              ctx.save();
+              const tagP = Math.min(1.0, duck.mysteryTagTimer / 1.2);
+              const tagFloatY = drawY - (22 * baseScale) - (1.0 - tagP) * 14;
+              const isRocketRoll = duck.lastMysteryRoll === 'rocket';
+              const outcomeText = isRocketRoll ? '🚀 NITRO BOOST!' : '❄️ FREEZE!';
+              const outcomeBg = isRocketRoll ? '#eab308' : '#38bdf8';
+              const outcomeColor = isRocketRoll ? '#000000' : '#0369a1';
+
+              ctx.font = '900 11px system-ui, -apple-system, sans-serif';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+
+              const tw = ctx.measureText(outcomeText).width + 12;
+              const th = 18;
+
+              // Bubble badge
+              ctx.fillStyle = outcomeBg;
+              ctx.shadowColor = 'rgba(0, 0, 0, 0.7)';
+              ctx.shadowBlur = 6;
+              ctx.beginPath();
+              ctx.roundRect(screenX - tw / 2, tagFloatY - th / 2, tw, th, 9);
+              ctx.fill();
+
+              ctx.strokeStyle = '#ffffff';
+              ctx.lineWidth = 1.2;
+              ctx.stroke();
+
+              ctx.fillStyle = outcomeColor;
+              ctx.shadowBlur = 0;
+              ctx.fillText(outcomeText, screenX, tagFloatY);
+
+              ctx.restore();
+            } catch (_) {
+              ctx.restore();
+            }
+          }
+
           // Name Label - Rendered completely to the LEFT of the duck (un-obstructing the duck completely!)
           try {
             ctx.save();
@@ -1271,17 +1477,19 @@ export default function RaceCanvas({ simulation, isProjectorMode = false }) {
 
             const text = `${duck.rank || (duckIdx + 1)}. ${duck.name || 'Duck'}`;
             const isLeaderDuck = Boolean(isRacing && currentLeader && duck.id === currentLeader.id);
-            const prefix = duck.startleTimer > 0
-              ? '😵 '
-              : (duck.isSpinning
-                ? '🌀 '
-                : (duck.isRampBoosting
-                  ? '🚀 '
-                  : (duck.isBraking
-                    ? '🛑 '
-                    : (isLeaderDuck
-                      ? '😰 '
-                      : (duck.rank === 1 ? '👑 ' : (duck.isTurbo ? '⚡ ' : ''))))));
+            const prefix = duck.mysteryTagTimer > 0
+              ? (duck.lastMysteryRoll === 'rocket' ? '🚀 ' : '❄️ ')
+              : (duck.startleTimer > 0
+                ? '😵 '
+                : (duck.isSpinning
+                  ? '🌀 '
+                  : (duck.isRampBoosting
+                    ? '🚀 '
+                    : (duck.isBraking
+                      ? '🛑 '
+                      : (isLeaderDuck
+                        ? '😰 '
+                        : (duck.rank === 1 ? '👑 ' : (duck.isTurbo ? '⚡ ' : '')))))));
             const fullLabel = prefix + text;
 
             // Shift Name Placement: left of the duck

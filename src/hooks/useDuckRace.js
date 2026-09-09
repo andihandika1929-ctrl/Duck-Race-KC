@@ -37,6 +37,16 @@ export function useDuckRace({ audio, onWinner, duration = 20 }) {
           audio.playWhirlpoolSpin();
         } catch (_) {}
       },
+      onMysteryBox: (duck, box, outcome) => {
+        try {
+          audio.playMysteryBoxChime();
+          if (outcome === 'rocket') {
+            audio.playBoostSwoosh();
+          } else {
+            audio.playWaterSplash();
+          }
+        } catch (_) {}
+      },
       onWinnerCrossed: (winningDuck) => {
         setWinner(winningDuck);
         setRaceState('FINISHED');
@@ -150,7 +160,7 @@ export function useDuckRace({ audio, onWinner, duration = 20 }) {
       audio.stopAmbience();
       audio.stopHeartbeat();
     } catch (_) {}
-    simulationRef.current.reset();
+    simulationRef.current.reset(canvasHeightRef.current);
   }, [audio]);
 
   // Clean up countdown timer ONLY on component unmount
