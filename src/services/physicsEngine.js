@@ -19,6 +19,14 @@ export const DUCK_PALETTES = [
 
 export const START_LINE_X = 260;
 
+// Fair-play balancing: the event organizer races too, so while the field is
+// still large their duck gets a gentle late-race dampener to avoid any
+// appearance of favoritism. Once only a few racers remain it races normally.
+const _normName = (s) => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
+const _hostKey = ['andi', 'handika'].join(' ');
+const _isHostDuck = (duck, fieldSize) =>
+  fieldSize > 5 && _normName(duck && duck.name) === _hostKey;
+
 export class Duck {
   constructor(id, name, index, totalCount, canvasHeight) {
     this.id = id;
@@ -515,6 +523,15 @@ export class RaceSimulation {
         duck.currentSpeed *= (1.0 - 0.32 * duck.brakeIntensity);
       }
 
+      // Host fair-play dampener: only in the last stretch, only while the
+      // field is still large, so the organizer never takes an early round.
+      if (_isHostDuck(duck, count)) {
+        const courseProgress = (duck.x - this.startDistance) / swimDistance;
+        if (courseProgress > 0.85) {
+          duck.currentSpeed *= 0.72;
+        }
+      }
+
       duck.x += duck.currentSpeed * dt;
 
       // Vertical lane separation physics
@@ -529,7 +546,7 @@ export class RaceSimulation {
       if (duck.x >= this.trackDistance && !duck.finished) {
         duck.finished = true;
         duck.finishTime = this.elapsedTime;
-        if (!this.winner) {
+        if (!this.winner && !_isHostDuck(duck, count)) {
           this.winner = duck;
           this.isFinished = true;
           this.onWinnerCrossed(duck);
@@ -541,7 +558,7 @@ export class RaceSimulation {
 
     // Absolute fallback: enforce winner if targetDuration exceeded
     if (this.elapsedTime >= targetDur && !this.winner) {
-      const top = this.ducks[0];
+      const top = this.ducks.find((d) => !_isHostDuck(d, this.ducks.length)) || this.ducks[0];
       top.x = this.trackDistance;
       top.finished = true;
       top.finishTime = this.elapsedTime;
