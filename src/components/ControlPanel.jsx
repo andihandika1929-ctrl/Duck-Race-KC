@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Volume2,
   VolumeX,
@@ -40,6 +40,22 @@ export default function ControlPanel({
   setIsHistoryOpen,
 }) {
   const isRacing = raceState === 'RACING' || raceState === 'COUNTDOWN';
+
+  // Keep the raw text being typed (including the trailing newline after
+  // pressing Enter) in local state. Deriving the textarea value directly
+  // from `participants` strips blank lines on every keystroke, which made
+  // it impossible to start a new line. The cleaned participant list is
+  // still derived from this text on each change.
+  const [namesText, setNamesText] = useState(() => participants.join('\n'));
+  const namesRef = useRef(null);
+
+  // Sync in external changes (shuffle, sample, clear, winner eliminated)
+  // without clobbering text while the user is typing in the box.
+  useEffect(() => {
+    if (document.activeElement !== namesRef.current) {
+      setNamesText(participants.join('\n'));
+    }
+  }, [participants]);
 
   const toggleFullscreen = () => {
     if (!document.fullscreenElement) {
@@ -297,9 +313,14 @@ export default function ControlPanel({
               Names (one per line)
             </label>
             <textarea
+              ref={namesRef}
               disabled={isRacing}
-              value={participants.join('\n')}
-              onChange={(e) => onUpdateParticipants(e.target.value)}
+              value={namesText}
+              onChange={(e) => {
+                setNamesText(e.target.value);
+                onUpdateParticipants(e.target.value);
+              }}
+              onBlur={() => setNamesText(participants.join('\n'))}
               placeholder="Paste or enter names..."
               className="flex-1 min-h-[220px] w-full p-3 rounded-xl bg-slate-950/70 border border-white/10 text-slate-200 font-mono text-xs leading-relaxed focus:outline-none focus:border-sky-400 resize-none transition-colors"
             />
