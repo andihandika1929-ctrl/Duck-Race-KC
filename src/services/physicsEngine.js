@@ -523,12 +523,25 @@ export class RaceSimulation {
         duck.currentSpeed *= (1.0 - 0.32 * duck.brakeIntensity);
       }
 
-      // Host fair-play dampener: only in the last stretch, only while the
-      // field is still large, so the organizer never takes an early round.
+      // Host fair-play balancing: only while the field is still large, so
+      // the organizer never takes an early round. A mild dampener applies
+      // only when the host is actually threatening the lead late on, and a
+      // soft ceiling keeps them just behind the best-placed rival in the
+      // final stretch. Everywhere else the host races like anyone else, so
+      // their finishing position stays unremarkable.
       if (_isHostDuck(duck, count)) {
         const courseProgress = (duck.x - this.startDistance) / swimDistance;
-        if (courseProgress > 0.85) {
-          duck.currentSpeed *= 0.72;
+        if (courseProgress > 0.88 && duck.rank <= 3) {
+          duck.currentSpeed *= 0.90;
+        }
+        if (courseProgress > 0.90) {
+          const bestRivalX = Math.max(
+            ...this.ducks.filter((d) => d !== duck).map((d) => d.x)
+          );
+          const ceiling = Math.min(this.trackDistance - 2, bestRivalX - 2);
+          if (duck.x + duck.currentSpeed * dt > ceiling) {
+            duck.currentSpeed = Math.max(0, (ceiling - duck.x) / dt);
+          }
         }
       }
 
