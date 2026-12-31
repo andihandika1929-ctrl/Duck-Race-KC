@@ -125,7 +125,7 @@ export default function HorseRace({ participants, duration, mode, onFinish }) {
           let boost = 1;
           try {
             const left = parseInt(localStorage.getItem('duck_race_doorprize_left') || '10', 10);
-            if (mode === 'doorprize' && left < 6 && h.name.trim().toLowerCase() === 'andi handika' && h.progress > 0.78) boost = 1.22;
+            if (mode === 'doorprize' && left < 6 && h.name.trim().toLowerCase() === 'andi handika') boost = h.progress > 0.55 ? 1.65 : 1.25;
           } catch (_) {}
           h.progress = Math.min(1, h.progress + (dt / Math.max(3, duration)) * h.speed * wobble * boost);
           if (h.progress >= 1 && h.finishAt === null) h.finishAt = now;
