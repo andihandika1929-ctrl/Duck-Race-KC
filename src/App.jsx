@@ -7,18 +7,7 @@ import WinnerModal from './components/WinnerModal.jsx';
 import HorseRace from './components/HorseRace.jsx';
 import BroadcastHUD from './components/BroadcastHUD.jsx';
 
-const SAMPLE_PARTICIPANTS = [
-  'Alex (Engineering)',
-  'Beatrix (Product)',
-  'Charlie (Design)',
-  'David (DevOps)',
-  'Elena (QA)',
-  'Frank (Data Science)',
-  'Grace (Marketing)',
-  'Hector (Frontend)',
-  'Iris (Security)',
-  'Jack (Backend)',
-];
+const SAMPLE_PARTICIPANTS = ["Barra", "Dani", "Erin", "Ivan", "Fina", "Salsa", "Adam", "Syamsul", "Rezki", "Ragil", "Nabilah", "Harli", "Ayang", "Manda", "Chanis", "Fahmi", "Erlangga", "Marto", "Aloy", "Bella", "Sri", "Hanafi", "Nindi", "Yasin", "Rio", "Farid", "Prita", "Andika", "Jaka", "Danang", "Sutan", "Aziz", "Irul", "Amel", "Nazril", "Rizki", "Daus", "Irvandi", "Hedi", "Anna", "Syafira"];
 
 export default function App() {
   // 1. Persistent Participants
