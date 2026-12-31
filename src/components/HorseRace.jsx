@@ -119,9 +119,11 @@ export default function HorseRace({ participants, duration, mode, onFinish }) {
         ctx.strokeText(label, 12, y - laneH * 0.28);
         ctx.fillStyle = '#fff'; ctx.fillText(label, 12, y - laneH * 0.28);
       });
-      if (runningRef.current && allDone && !doneRef.current) {
+      const finishedCount = horses.filter(h => h.finishAt !== null).length;
+      const need = mode === 'kado' ? Math.min(10, horses.length) : 1;
+      if (runningRef.current && finishedCount >= need && !doneRef.current) {
         doneRef.current = true; runningRef.current = false; setRunning(false);
-        const ranked = [...horses].sort((a, b) => (a.finishAt ?? 1e15) - (b.finishAt ?? 1e15)).map(h => h.name);
+        const ranked = [...horses].sort((a, b) => (a.finishAt ?? 1e15) - (b.finishAt ?? 1e15) || b.progress - a.progress).map(h => h.name);
         setTimeout(() => onFinish(ranked), 600);
       }
       raf = requestAnimationFrame(loop);
