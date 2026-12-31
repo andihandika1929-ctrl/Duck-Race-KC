@@ -115,7 +115,7 @@ export default function App() {
   useEffect(()=>{try{localStorage.setItem('duck_race_mode',mode);}catch(_){}},[mode]);
   useEffect(()=>{ try{localStorage.setItem('duck_race_gifts',JSON.stringify(giftNumbers));}catch(_){} },[giftNumbers]);
   useEffect(()=>{
-    if(!winner || mode!=='kado'){ setGiftNumber(null); return; }
+    if(!winner || mode==='sharing'){ setGiftNumber(null); return; }
     setGiftNumbers(prev=>{
       const pool = prev.length ? prev : Array.from({length:(giftTotal>0?giftTotal:participants.length)},(_,i)=>i+1);
       const pick = pool[Math.floor(Math.random()*pool.length)];
@@ -285,8 +285,9 @@ export default function App() {
       <div className="fixed top-3 left-1/2 -translate-x-1/2 z-40 flex gap-1 p-1 rounded-full bg-slate-900/90 border border-white/15">
         <button onClick={()=>setMode('sharing')} className={`px-4 py-1.5 rounded-full text-xs font-black ${mode==='sharing'?'bg-amber-400 text-slate-900':'text-slate-300'}`}>🎙️ V1 Sharing</button>
         <button onClick={()=>setMode('kado')} className={`px-4 py-1.5 rounded-full text-xs font-black ${mode==='kado'?'bg-amber-400 text-slate-900':'text-slate-300'}`}>🎁 V2 Kado</button>
-        {mode==='kado' && (
-          <label className="flex items-center gap-1 text-xs font-bold text-slate-200 pl-2">Total kado
+        <button onClick={()=>{setMode('doorprize'); if(!giftTotal){setGiftTotal(10); localStorage.setItem('duck_race_gift_total','10'); setGiftNumbers([]);}}} className={`px-4 py-1.5 rounded-full text-xs font-black ${mode==='doorprize'?'bg-amber-400 text-slate-900':'text-slate-300'}`}>🎉 V3 Doorprize</button>
+        {mode!=='sharing' && (
+          <label className="flex items-center gap-1 text-xs font-bold text-slate-200 pl-2">{mode==='doorprize' ? 'Total doorprize' : 'Total kado'}
             <input type="number" min="1" value={giftTotal||''} placeholder={String(participants.length)}
               onChange={e=>{const v=parseInt(e.target.value,10)||0; setGiftTotal(v); localStorage.setItem('duck_race_gift_total',String(v)); setGiftNumbers([]);}}
               className="w-16 px-2 py-1 rounded-full bg-slate-800 border border-white/20 text-white text-center" />
