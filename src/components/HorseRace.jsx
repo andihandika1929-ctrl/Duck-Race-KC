@@ -71,7 +71,7 @@ function startHoofbeats() {
 }
 function stopHoofbeats() { if (hoofTimer) { clearInterval(hoofTimer); hoofTimer = null; } }
 
-export default function HorseRace({ participants, duration, mode, onFinish }) {
+export default function HorseRace({ participants, roster = [], duration, mode, onFinish }) {
   const canvasRef = useRef(null);
   const [running, setRunning] = useState(false);
   const horsesRef = useRef([]);
@@ -80,7 +80,7 @@ export default function HorseRace({ participants, duration, mode, onFinish }) {
 
   const setup = () => {
     horsesRef.current = participants.map((name, i) => ({
-      name, progress: 0, color: COLORS[i % COLORS.length], coat: COATS[i % COATS.length],
+      name, number: (roster.indexOf(name) + 1) || (i + 1), progress: 0, color: COLORS[i % COLORS.length], coat: COATS[i % COATS.length],
       speed: 0.8 + Math.random() * 0.45, phase: Math.random() * 10, finishAt: null,
     }));
     doneRef.current = false;
@@ -138,10 +138,10 @@ export default function HorseRace({ participants, duration, mode, onFinish }) {
         const x = startX + h.progress * (finishX - startX);
         const s = Math.max(0.55, Math.min(1.15, laneH / 78));
         ctx.fillStyle='rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(x, y+34*s, 42*s, 7*s, 0, 0, Math.PI*2); ctx.fill();
-        drawHorse(ctx, x, y, s, h.color, runningRef.current ? frame + i * 4 : 0, i + 1, h.coat);
+        drawHorse(ctx, x, y, s, h.color, runningRef.current ? frame + i * 4 : 0, h.number, h.coat);
         ctx.font = 'bold 15px monospace'; ctx.textAlign = 'left';
         ctx.strokeStyle = '#000'; ctx.lineWidth = 4;
-        const label = `${i + 1}. ${h.name}`;
+        const label = `${h.number}. ${h.name}`;
         ctx.strokeText(label, 12, y - laneH * 0.28);
         ctx.fillStyle = '#fff'; ctx.fillText(label, 12, y - laneH * 0.28);
       });

@@ -289,7 +289,7 @@ export default function App() {
       {/* Main 2D Canvas Stage */}
       {mode==='sharing'
         ? <RaceCanvas simulation={simulation} isProjectorMode={isProjectorMode} />
-        : <HorseRace participants={participants} duration={duration} mode={mode} onFinish={(ranked)=>{setRankedNames(ranked); setHorseWinner({name:ranked[0]});}} />}
+        : <HorseRace roster={SAMPLE_PARTICIPANTS} participants={participants} duration={duration} mode={mode} onFinish={(ranked)=>{setRankedNames(ranked); setHorseWinner({name:ranked[0]});}} />}
 
       {/* MotoGP / F1 Style Live Tower & Onboard Leader Cam */}
       <BroadcastHUD
