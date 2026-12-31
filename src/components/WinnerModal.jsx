@@ -6,6 +6,7 @@ export default function WinnerModal({
   winner,
   mode='sharing',
   giftNumber,
+  winnersList = [],
   remainingGifts = [],
   duration,
   onEliminateWinner,
@@ -68,7 +69,18 @@ export default function WinnerModal({
             Selamat kepada <span className="text-amber-300 font-bold">{winner.name}</span>, {mode==='kado' ? 'kamu yang ambil kado berikutnya!' : mode==='doorprize' ? 'kamu menang doorprize!' : 'Anda terpilih sebagai pembicara sesi berikutnya! Silakan persiapkan materi presentasi terbaik Anda.'}
           </p>
 
-          {mode==='kado' && giftNumber != null && (
+          {mode==='kado' && winnersList.length > 1 && (
+            <div className="mb-5 text-left max-h-64 overflow-y-auto">
+              {winnersList.map((w,i)=>(
+                <div key={w.name} className="flex justify-between py-1.5 border-b border-white/10 text-sm">
+                  <span className="font-bold text-slate-100">{i+1}. {w.name}</span>
+                  <span className="font-black text-amber-300">Kado {w.gift ?? '-'}</span>
+                </div>
+              ))}
+              <div className="text-xs text-slate-400 mt-2">Sisa kado: {remainingGifts.length ? remainingGifts.join(', ') : 'habis'}</div>
+            </div>
+          )}
+          {mode==='kado' && winnersList.length <= 1 && giftNumber != null && (
             <div className="mb-5">
               <div className="text-xs font-black tracking-widest text-slate-300">{mode==='doorprize' ? 'DOORPRIZE NOMOR' : 'AMBIL KADO NOMOR'}</div>
               <div className="text-7xl font-black text-white drop-shadow-[0_4px_18px_rgba(250,204,21,0.6)]">{giftNumber}</div>

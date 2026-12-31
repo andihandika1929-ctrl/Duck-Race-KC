@@ -67,6 +67,7 @@ export default function App() {
     return [];
   });
   const [giftNumber, setGiftNumber] = useState(null);
+  const [winnersList, setWinnersList] = useState([]);
   const [giftTotal, setGiftTotal] = useState(()=>parseInt(localStorage.getItem('duck_race_gift_total')||'0',10)||0);
   const [isRosterOpen, setIsRosterOpen] = useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
@@ -124,12 +125,18 @@ export default function App() {
   };
   useEffect(()=>{ try{localStorage.setItem('duck_race_gifts',JSON.stringify(giftNumbers));}catch(_){} },[giftNumbers]);
   useEffect(()=>{
-    if(!winner || mode!=='kado'){ setGiftNumber(null); return; }
+    if(!winner || mode!=='kado'){ setGiftNumber(null); setWinnersList([]); return; }
+    const ranked = simulation && simulation.ducks ? [...simulation.ducks].sort((a,b)=>b.x-a.x) : [winner];
+    const top = ranked.slice(0, Math.min(10, ranked.length));
     setGiftNumbers(prev=>{
-      const pool = prev.length ? prev : Array.from({length:(giftTotal>0?giftTotal:participants.length)},(_,i)=>i+1);
-      const pick = pool[Math.floor(Math.random()*pool.length)];
-      setGiftNumber(pick);
-      return pool.filter(n=>n!==pick);
+      let pool = prev.length ? [...prev] : Array.from({length:(giftTotal>0?giftTotal:participants.length)},(_,i)=>i+1);
+      const list = top.map(d=>{
+        if(!pool.length) return {name:d.name, gift:null};
+        const idx=Math.floor(Math.random()*pool.length); const gift=pool[idx]; pool.splice(idx,1);
+        return {name:d.name, gift};
+      });
+      setWinnersList(list); setGiftNumber(list[0]?.gift ?? null);
+      return pool;
     });
   },[winner,mode,giftTotal]);
 
@@ -149,9 +156,9 @@ export default function App() {
       duration, giftNumber,
     };
     setHistory((prev) => [entry, ...prev]);
-    setParticipants((prev) => prev.filter((p) => p !== winner.name));
+    setParticipants((prev) => prev.filter((p) => mode==='kado' && winnersList.length ? !winnersList.some(w=>w.name===p) : p !== winner.name));
     resetRace();
-  }, [winner, duration, giftNumber, resetRace]);
+  }, [winner, duration, giftNumber, mode, winnersList, resetRace]);
 
   const handleKeepWinner = useCallback(() => {
     if (!winner) return;
@@ -163,7 +170,7 @@ export default function App() {
       duration,
     };
     setHistory((prev) => [entry, ...prev]);
-    if (giftNumber != null) setGiftNumbers(prev=>[...prev,giftNumber].sort((a,b)=>a-b));
+    setGiftNumbers(prev=>[...prev, ...winnersList.map(w=>w.gift).filter(g=>g!=null)].sort((a,b)=>a-b));
     resetRace();
   }, [winner, duration, giftNumber, resetRace]);
 
@@ -337,6 +344,7 @@ export default function App() {
         winner={winner}
         mode={mode}
         giftNumber={giftNumber}
+        winnersList={winnersList}
         remainingGifts={giftNumbers}
         duration={duration}
         onEliminateWinner={handleEliminateWinner}
