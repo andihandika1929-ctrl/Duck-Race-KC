@@ -13,6 +13,11 @@ export default function App() {
   // 1. Persistent Participants
   const [participants, setParticipants] = useState(() => {
     try {
+      if (localStorage.getItem('duck_race_roster_v') !== '41') {
+        localStorage.setItem('duck_race_roster_v', '41');
+        ['duck_race_participants','duck_race_participants_sharing','duck_race_participants_kado','duck_race_participants_doorprize'].forEach(k=>localStorage.removeItem(k));
+        return SAMPLE_PARTICIPANTS;
+      }
       const stored = localStorage.getItem('duck_race_participants');
       if (stored) {
         const parsed = JSON.parse(stored);
