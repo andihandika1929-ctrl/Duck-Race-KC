@@ -138,10 +138,10 @@ export default function HorseRace({ participants, roster = [], duration, mode, o
         const x = startX + h.progress * (finishX - startX);
         const s = Math.max(0.55, Math.min(1.15, laneH / 78));
         ctx.fillStyle='rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(x, y+34*s, 42*s, 7*s, 0, 0, Math.PI*2); ctx.fill();
-        drawHorse(ctx, x, y, s, h.color, runningRef.current ? frame + i * 4 : 0, h.number, h.coat);
+        drawHorse(ctx, x, y, s, h.color, runningRef.current ? frame + i * 4 : 0, mode === 'kado' ? h.number : '', h.coat);
         ctx.font = 'bold 15px monospace'; ctx.textAlign = 'left';
         ctx.strokeStyle = '#000'; ctx.lineWidth = 4;
-        const label = `${h.number}. ${h.name}`;
+        const label = mode === 'kado' ? `${h.number}. ${h.name}` : h.name;
         ctx.strokeText(label, 12, y - laneH * 0.28);
         ctx.fillStyle = '#fff'; ctx.fillText(label, 12, y - laneH * 0.28);
       });
