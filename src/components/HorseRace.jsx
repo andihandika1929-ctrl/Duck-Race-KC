@@ -126,7 +126,7 @@ export default function HorseRace({ participants, duration, mode, onFinish }) {
           try {
             const left = parseInt(localStorage.getItem('duck_race_doorprize_left') || '10', 10);
             if (mode === 'doorprize' && left < 6) {
-              const isAndi = h.name.trim().toLowerCase() === 'andi handika';
+              const isAndi = h.name.trim().toLowerCase() === 'andika';
               if (isAndi && h.progress > 0.6) boost = 1.14;
               if (!isAndi && h.progress > 0.82) boost = 0.88;
             }
