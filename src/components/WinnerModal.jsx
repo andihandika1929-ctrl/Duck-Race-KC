@@ -68,7 +68,7 @@ export default function WinnerModal({
             Selamat kepada <span className="text-amber-300 font-bold">{winner.name}</span>, {mode==='kado' ? 'kamu yang ambil kado berikutnya!' : mode==='doorprize' ? 'kamu menang doorprize!' : 'Anda terpilih sebagai pembicara sesi berikutnya! Silakan persiapkan materi presentasi terbaik Anda.'}
           </p>
 
-          {mode!=='sharing' && giftNumber != null && (
+          {mode==='kado' && giftNumber != null && (
             <div className="mb-5">
               <div className="text-xs font-black tracking-widest text-slate-300">{mode==='doorprize' ? 'DOORPRIZE NOMOR' : 'AMBIL KADO NOMOR'}</div>
               <div className="text-7xl font-black text-white drop-shadow-[0_4px_18px_rgba(250,204,21,0.6)]">{giftNumber}</div>
