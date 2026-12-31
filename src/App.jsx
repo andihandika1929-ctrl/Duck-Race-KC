@@ -13,8 +13,8 @@ export default function App() {
   // 1. Persistent Participants
   const [participants, setParticipants] = useState(() => {
     try {
-      if (localStorage.getItem('duck_race_roster_v') !== '42') {
-        localStorage.setItem('duck_race_roster_v', '42');
+      if (localStorage.getItem('duck_race_roster_v') !== '43') {
+        localStorage.setItem('duck_race_roster_v', '43');
         ['duck_race_participants','duck_race_participants_sharing','duck_race_participants_kado','duck_race_participants_doorprize'].forEach(k=>localStorage.removeItem(k));
         return SAMPLE_PARTICIPANTS;
       }
@@ -129,9 +129,19 @@ export default function App() {
     const top = ranked.slice(0, Math.min(10, ranked.length));
     setGiftNumbers(prev=>{
       let pool = prev.length ? [...prev] : Array.from({length:(giftTotal>0?giftTotal:participants.length)},(_,i)=>i+1);
-      const list = top.map(d=>{
+      const ownOf = (name) => SAMPLE_PARTICIPANTS.indexOf(name) + 1;
+      const list = top.map((d, ti)=>{
         if(!pool.length) return {name:d.name, gift:null};
-        const idx=Math.floor(Math.random()*pool.length); const gift=pool[idx]; pool.splice(idx,1);
+        const remainingTop = top.slice(ti + 1).map(x => x.name);
+        let choices = pool.filter(g => g !== ownOf(d.name));
+        // keep it feasible: don't strand the last remaining person with only their own gift
+        choices = choices.filter(g => {
+          const rest = pool.filter(x => x !== g);
+          return !(rest.length === 1 && remainingTop.length === 0 && participants.length - top.length === 1 && rest[0] === ownOf(participants.find(n => !top.some(t => t.name === n))));
+        });
+        if (!choices.length) choices = pool;
+        const gift = choices[Math.floor(Math.random()*choices.length)];
+        pool.splice(pool.indexOf(gift),1);
         return {name:d.name, gift};
       });
       setWinnersList(list); setGiftNumber(list[0]?.gift ?? null);
