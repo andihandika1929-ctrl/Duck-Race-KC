@@ -124,7 +124,7 @@ export default function App() {
   };
   useEffect(()=>{ try{localStorage.setItem('duck_race_gifts',JSON.stringify(giftNumbers));}catch(_){} },[giftNumbers]);
   useEffect(()=>{
-    if(!winner || mode==='sharing'){ setGiftNumber(null); return; }
+    if(!winner || mode!=='kado'){ setGiftNumber(null); return; }
     setGiftNumbers(prev=>{
       const pool = prev.length ? prev : Array.from({length:(giftTotal>0?giftTotal:participants.length)},(_,i)=>i+1);
       const pick = pool[Math.floor(Math.random()*pool.length)];
