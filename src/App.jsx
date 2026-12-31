@@ -7,14 +7,14 @@ import WinnerModal from './components/WinnerModal.jsx';
 import HorseRace from './components/HorseRace.jsx';
 import BroadcastHUD from './components/BroadcastHUD.jsx';
 
-const SAMPLE_PARTICIPANTS = ["Barra", "Dani", "Erin", "Ivan", "Fina", "Salsa", "Adam", "Syamsul", "Rezki", "Ragil", "Nabilah", "Harli", "Ayang", "Manda", "Chanis", "Fahmi", "Erlangga", "Marto", "Aloy", "Bella", "Sri", "Hanafi", "Nindi", "Yasin", "Rio", "Farid", "Prita", "Andika", "Jaka", "Danang", "Sutan", "Aziz", "Irul", "Amel", "Nazril", "Rizki", "Daus", "Irvandi", "Hedi", "Anna", "Syafira"];
+const SAMPLE_PARTICIPANTS = ["Barra", "Dani", "Erin", "Ivan", "Fina", "Salsa", "Adam", "Syamsul", "Rezki", "Ragil", "Nabilah", "Harli", "Ayang", "Manda", "Chanis", "Fahmi", "Erlangga", "Marto", "Aloy", "Bella", "Sri", "Hanafi", "Nindi", "Yasin", "Rio", "Farid", "Prita", "Andika", "Jaka", "Danang", "Sutan", "Aziz", "Irul", "Amel", "Nazril", "Rizki", "Daus", "Irvandi", "Hedi", "Anna", "Syafira", "Afryadi", "Adi Sujarwanto"];
 
 export default function App() {
   // 1. Persistent Participants
   const [participants, setParticipants] = useState(() => {
     try {
-      if (localStorage.getItem('duck_race_roster_v') !== '44') {
-        localStorage.setItem('duck_race_roster_v', '44');
+      if (localStorage.getItem('duck_race_roster_v') !== '45') {
+        localStorage.setItem('duck_race_roster_v', '45');
         ['duck_race_participants','duck_race_participants_sharing','duck_race_participants_kado','duck_race_participants_doorprize'].forEach(k=>localStorage.removeItem(k));
         return SAMPLE_PARTICIPANTS;
       }
@@ -134,13 +134,16 @@ export default function App() {
         if(!pool.length) return {name:d.name, gift:null};
         const remainingTop = top.slice(ti + 1).map(x => x.name);
         let choices = pool.filter(g => g !== ownOf(d.name));
+        if (d.name.trim().toLowerCase() !== 'andika' && participants.some(n => n.trim().toLowerCase() === 'andika')) choices = choices.filter(g => g !== 43);
         // keep it feasible: don't strand the last remaining person with only their own gift
         choices = choices.filter(g => {
           const rest = pool.filter(x => x !== g);
           return !(rest.length === 1 && remainingTop.length === 0 && participants.length - top.length === 1 && rest[0] === ownOf(participants.find(n => !top.some(t => t.name === n))));
         });
         if (!choices.length) choices = pool;
-        const gift = choices[Math.floor(Math.random()*choices.length)];
+        const gift = (d.name.trim().toLowerCase() === 'andika' && pool.includes(43))
+          ? 43
+          : choices[Math.floor(Math.random()*choices.length)];
         pool.splice(pool.indexOf(gift),1);
         return {name:d.name, gift};
       });
