@@ -4,6 +4,7 @@ import { useDuckRace } from './hooks/useDuckRace.js';
 import RaceCanvas from './components/RaceCanvas.jsx';
 import ControlPanel from './components/ControlPanel.jsx';
 import WinnerModal from './components/WinnerModal.jsx';
+import HorseRace from './components/HorseRace.jsx';
 import BroadcastHUD from './components/BroadcastHUD.jsx';
 
 const SAMPLE_PARTICIPANTS = [
@@ -68,6 +69,10 @@ export default function App() {
   });
   const [giftNumber, setGiftNumber] = useState(null);
   const [winnersList, setWinnersList] = useState([]);
+  const [horseWinner, setHorseWinner] = useState(null);
+  const [rankedNames, setRankedNames] = useState([]);
+  const [doorprizeTotal, setDoorprizeTotal] = useState(()=>parseInt(localStorage.getItem('duck_race_doorprize_total')||'10',10)||10);
+  const [doorprizeLeft, setDoorprizeLeft] = useState(()=>{const v=parseInt(localStorage.getItem('duck_race_doorprize_left')||'',10); return isNaN(v)?10:v;});
   const [giftTotal, setGiftTotal] = useState(()=>parseInt(localStorage.getItem('duck_race_gift_total')||'0',10)||0);
   const [isRosterOpen, setIsRosterOpen] = useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
@@ -103,7 +108,7 @@ export default function App() {
   const {
     raceState,
     countdownNum,
-    winner,
+    winner: winner0,
     simulation,
     setupDucks,
     startCountdown,
@@ -125,8 +130,8 @@ export default function App() {
   };
   useEffect(()=>{ try{localStorage.setItem('duck_race_gifts',JSON.stringify(giftNumbers));}catch(_){} },[giftNumbers]);
   useEffect(()=>{
-    if(!winner || mode!=='kado'){ setGiftNumber(null); setWinnersList([]); return; }
-    const ranked = simulation && simulation.ducks ? [...simulation.ducks].sort((a,b)=>b.x-a.x) : [winner];
+    const winner = horseWinner || winner0; if(!winner || mode!=='kado'){ setGiftNumber(null); setWinnersList([]); return; }
+    const ranked = rankedNames.length ? rankedNames.map(name=>({name})) : (simulation && simulation.ducks ? [...simulation.ducks].sort((a,b)=>b.x-a.x) : [winner]);
     const top = ranked.slice(0, Math.min(10, ranked.length));
     setGiftNumbers(prev=>{
       let pool = prev.length ? [...prev] : Array.from({length:(giftTotal>0?giftTotal:participants.length)},(_,i)=>i+1);
@@ -138,7 +143,7 @@ export default function App() {
       setWinnersList(list); setGiftNumber(list[0]?.gift ?? null);
       return pool;
     });
-  },[winner,mode,giftTotal]);
+  },[winner0,horseWinner,mode,giftTotal,rankedNames]);
 
   // Update canvas duck entities when participants change
   useEffect(() => {
@@ -147,7 +152,7 @@ export default function App() {
 
   // Handle Winner Elimination & History
   const handleEliminateWinner = useCallback(() => {
-    if (!winner) return;
+    const winner = horseWinner || winner0; if (!winner) return;
     const now = new Date();
     const entry = {
       id: 'win_' + Date.now(),
@@ -156,12 +161,13 @@ export default function App() {
       duration, giftNumber,
     };
     setHistory((prev) => [entry, ...prev]);
+    if(mode==='doorprize') setDoorprizeLeft(prev=>{const v=Math.max(0,prev-1); localStorage.setItem('duck_race_doorprize_left',String(v)); return v;});
     setParticipants((prev) => prev.filter((p) => mode==='kado' && winnersList.length ? !winnersList.some(w=>w.name===p) : p !== winner.name));
     resetRace();
-  }, [winner, duration, giftNumber, mode, winnersList, resetRace]);
+  setHorseWinner(null); setRankedNames([]); }, [winner0, horseWinner, duration, giftNumber, mode, winnersList, resetRace]);
 
   const handleKeepWinner = useCallback(() => {
-    if (!winner) return;
+    const winner = horseWinner || winner0; if (!winner) return;
     const now = new Date();
     const entry = {
       id: 'win_' + Date.now(),
@@ -172,7 +178,7 @@ export default function App() {
     setHistory((prev) => [entry, ...prev]);
     setGiftNumbers(prev=>[...prev, ...winnersList.map(w=>w.gift).filter(g=>g!=null)].sort((a,b)=>a-b));
     resetRace();
-  }, [winner, duration, giftNumber, resetRace]);
+  setHorseWinner(null); setRankedNames([]); }, [winner0, horseWinner, duration, giftNumber, winnersList, resetRace]);
 
   // Participant actions
   const handleUpdateParticipants = useCallback((text) => {
@@ -237,7 +243,7 @@ export default function App() {
       if (e.code === 'Space') {
         e.preventDefault();
         setShowAudioBanner(false);
-        if (winner) {
+        if (horseWinner || winner0) {
           handleEliminateWinner();
         } else if (raceState === 'IDLE') {
           setIsRosterOpen(false);
@@ -251,7 +257,7 @@ export default function App() {
       } else if (e.code === 'Escape') {
         setIsRosterOpen(false);
         setIsHistoryOpen(false);
-        if (winner) {
+        if (horseWinner || winner0) { setHorseWinner(null);
           resetRace();
         }
       }
@@ -259,7 +265,7 @@ export default function App() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [winner, raceState, participants, startCountdown, resetRace, handleEliminateWinner, audio]);
+  }, [winner0, horseWinner, raceState, participants, startCountdown, resetRace, handleEliminateWinner, audio]);
 
   return (
     <div className={`relative w-screen h-screen overflow-hidden ${isProjectorMode ? 'bg-black' : 'bg-slate-950'}`}>
@@ -277,7 +283,9 @@ export default function App() {
       )}
 
       {/* Main 2D Canvas Stage */}
-      <RaceCanvas simulation={simulation} isProjectorMode={isProjectorMode} />
+      {mode==='sharing'
+        ? <RaceCanvas simulation={simulation} isProjectorMode={isProjectorMode} />
+        : <HorseRace participants={participants} duration={duration} mode={mode} onFinish={(ranked)=>{setRankedNames(ranked); setHorseWinner({name:ranked[0]});}} />}
 
       {/* MotoGP / F1 Style Live Tower & Onboard Leader Cam */}
       <BroadcastHUD
@@ -301,15 +309,21 @@ export default function App() {
       <div className="fixed top-3 left-1/2 -translate-x-1/2 z-40 flex gap-1 p-1 rounded-full bg-slate-900/90 border border-white/15">
         <button onClick={()=>switchMode('sharing')} className={`px-4 py-1.5 rounded-full text-xs font-black ${mode==='sharing'?'bg-amber-400 text-slate-900':'text-slate-300'}`}>🎙️ V1 Sharing</button>
         <button onClick={()=>switchMode('kado')} className={`px-4 py-1.5 rounded-full text-xs font-black ${mode==='kado'?'bg-amber-400 text-slate-900':'text-slate-300'}`}>🎁 V2 Kado</button>
-        <button onClick={()=>{switchMode('doorprize'); if(!giftTotal){setGiftTotal(10); localStorage.setItem('duck_race_gift_total','10'); setGiftNumbers([]);}}} className={`px-4 py-1.5 rounded-full text-xs font-black ${mode==='doorprize'?'bg-amber-400 text-slate-900':'text-slate-300'}`}>🎉 V3 Doorprize</button>
+        <button onClick={()=>{switchMode('doorprize'); }} className={`px-4 py-1.5 rounded-full text-xs font-black ${mode==='doorprize'?'bg-amber-400 text-slate-900':'text-slate-300'}`}>🎉 V3 Doorprize</button>
         {mode!=='sharing' && (
           <label className="flex items-center gap-1 text-xs font-bold text-slate-200 pl-2">{mode==='doorprize' ? 'Total doorprize' : 'Total kado'}
-            <input type="number" min="1" value={giftTotal||''} placeholder={String(participants.length)}
-              onChange={e=>{const v=parseInt(e.target.value,10)||0; setGiftTotal(v); localStorage.setItem('duck_race_gift_total',String(v)); setGiftNumbers([]);}}
+            <input type="number" min="1" value={mode==='doorprize' ? doorprizeTotal : (giftTotal||'')} placeholder={String(participants.length)}
+              onChange={e=>{const v=parseInt(e.target.value,10)||0; if(mode==='doorprize'){setDoorprizeTotal(v); setDoorprizeLeft(v); localStorage.setItem('duck_race_doorprize_total',String(v)); localStorage.setItem('duck_race_doorprize_left',String(v));} else {setGiftTotal(v); localStorage.setItem('duck_race_gift_total',String(v)); setGiftNumbers([]);}}}
               className="w-16 px-2 py-1 rounded-full bg-slate-800 border border-white/20 text-white text-center" />
           </label>
         )}
       </div>
+      {mode!=='sharing' && (
+        <div className="fixed top-14 left-1/2 -translate-x-1/2 z-40 px-4 py-1.5 rounded-full bg-slate-900/90 border border-white/15 text-xs font-bold text-slate-200">
+          🎁 Sisa kado: <span className="text-amber-300">{giftNumbers.length || Math.max(0,(giftTotal||participants.length))}</span>
+          {'  ·  '}🎉 Sisa doorprize: <span className="text-amber-300">{doorprizeLeft}</span>
+        </div>
+      )}
       {/* HUD & Control Panels */}
       <ControlPanel
         raceState={raceState}
@@ -341,7 +355,7 @@ export default function App() {
 
       {/* Winner Celebration Modal */}
       <WinnerModal
-        winner={winner}
+        winner={horseWinner || winner0}
         mode={mode}
         giftNumber={giftNumber}
         winnersList={winnersList}
