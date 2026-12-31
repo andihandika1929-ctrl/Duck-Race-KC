@@ -61,6 +61,12 @@ export default function App() {
     return 15;
   });
 
+  const [mode, setMode] = useState(()=>localStorage.getItem('duck_race_mode')||'sharing');
+  const [giftNumbers, setGiftNumbers] = useState(() => {
+    try { const g=JSON.parse(localStorage.getItem('duck_race_gifts')||'[]'); if(Array.isArray(g)) return g; } catch(_){}
+    return [];
+  });
+  const [giftNumber, setGiftNumber] = useState(null);
   const [isRosterOpen, setIsRosterOpen] = useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [showAudioBanner, setShowAudioBanner] = useState(true);
@@ -105,6 +111,18 @@ export default function App() {
     duration,
   });
 
+  useEffect(()=>{try{localStorage.setItem('duck_race_mode',mode);}catch(_){}},[mode]);
+  useEffect(()=>{ try{localStorage.setItem('duck_race_gifts',JSON.stringify(giftNumbers));}catch(_){} },[giftNumbers]);
+  useEffect(()=>{
+    if(!winner || mode!=='kado'){ setGiftNumber(null); return; }
+    setGiftNumbers(prev=>{
+      const pool = prev.length ? prev : Array.from({length:participants.length},(_,i)=>i+1);
+      const pick = pool[Math.floor(Math.random()*pool.length)];
+      setGiftNumber(pick);
+      return pool.filter(n=>n!==pick);
+    });
+  },[winner,mode]);
+
   // Update canvas duck entities when participants change
   useEffect(() => {
     setupDucks(participants, window.innerHeight);
@@ -118,12 +136,12 @@ export default function App() {
       id: 'win_' + Date.now(),
       name: winner.name,
       date: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' ' + now.toLocaleDateString(),
-      duration,
+      duration, giftNumber,
     };
     setHistory((prev) => [entry, ...prev]);
     setParticipants((prev) => prev.filter((p) => p !== winner.name));
     resetRace();
-  }, [winner, duration, resetRace]);
+  }, [winner, duration, giftNumber, resetRace]);
 
   const handleKeepWinner = useCallback(() => {
     if (!winner) return;
@@ -135,8 +153,9 @@ export default function App() {
       duration,
     };
     setHistory((prev) => [entry, ...prev]);
+    if (giftNumber != null) setGiftNumbers(prev=>[...prev,giftNumber].sort((a,b)=>a-b));
     resetRace();
-  }, [winner, duration, resetRace]);
+  }, [winner, duration, giftNumber, resetRace]);
 
   // Participant actions
   const handleUpdateParticipants = useCallback((text) => {
@@ -262,6 +281,10 @@ export default function App() {
         </div>
       )}
 
+      <div className="fixed top-3 left-1/2 -translate-x-1/2 z-40 flex gap-1 p-1 rounded-full bg-slate-900/90 border border-white/15">
+        <button onClick={()=>setMode('sharing')} className={`px-4 py-1.5 rounded-full text-xs font-black ${mode==='sharing'?'bg-amber-400 text-slate-900':'text-slate-300'}`}>🎙️ V1 Sharing</button>
+        <button onClick={()=>setMode('kado')} className={`px-4 py-1.5 rounded-full text-xs font-black ${mode==='kado'?'bg-amber-400 text-slate-900':'text-slate-300'}`}>🎁 V2 Kado</button>
+      </div>
       {/* HUD & Control Panels */}
       <ControlPanel
         raceState={raceState}
@@ -294,6 +317,9 @@ export default function App() {
       {/* Winner Celebration Modal */}
       <WinnerModal
         winner={winner}
+        mode={mode}
+        giftNumber={giftNumber}
+        remainingGifts={giftNumbers}
         duration={duration}
         onEliminateWinner={handleEliminateWinner}
         onKeepWinner={handleKeepWinner}
