@@ -13,8 +13,8 @@ export default function App() {
   // 1. Persistent Participants
   const [participants, setParticipants] = useState(() => {
     try {
-      if (localStorage.getItem('duck_race_roster_v') !== '41') {
-        localStorage.setItem('duck_race_roster_v', '41');
+      if (localStorage.getItem('duck_race_roster_v') !== '42') {
+        localStorage.setItem('duck_race_roster_v', '42');
         ['duck_race_participants','duck_race_participants_sharing','duck_race_participants_kado','duck_race_participants_doorprize'].forEach(k=>localStorage.removeItem(k));
         return SAMPLE_PARTICIPANTS;
       }
@@ -117,8 +117,8 @@ export default function App() {
     if(next===mode) return;
     try{
       localStorage.setItem('duck_race_participants_'+mode, JSON.stringify(participants));
-      const stored=localStorage.getItem('duck_race_participants_'+next) || localStorage.getItem('duck_race_participants');
-      if(stored){ const parsed=JSON.parse(stored); if(Array.isArray(parsed)&&parsed.length) setParticipants(parsed); }
+      const stored=localStorage.getItem('duck_race_participants_'+next);
+      if(stored){ const parsed=JSON.parse(stored); if(Array.isArray(parsed)&&parsed.length) setParticipants(parsed); else setParticipants(SAMPLE_PARTICIPANTS); } else setParticipants(SAMPLE_PARTICIPANTS);
     }catch(_){}
     setMode(next);
   };
