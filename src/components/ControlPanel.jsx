@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 
 export default function ControlPanel({
+  mode = 'sharing',
   raceState,
   duration,
   setDuration,
@@ -256,6 +257,7 @@ export default function ControlPanel({
         </div>
 
         {/* Start Button */}
+        {mode === 'sharing' && (
         <button
           disabled={isRacing || participants.length < 2}
           onClick={onStart}
@@ -263,7 +265,7 @@ export default function ControlPanel({
         >
           <Play size={16} className="fill-white" />
           <span>START RACE</span>
-        </button>
+        </button>)}
 
         {/* Reset Button */}
         <button

@@ -49,6 +49,28 @@ function drawHorse(ctx, x, y, s, color, frame, number, coat = '#8b5a2b') {
   ctx.restore();
 }
 
+let hoofTimer = null;
+function startHoofbeats() {
+  stopHoofbeats();
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    const ctx = startHoofbeats.ctx || (startHoofbeats.ctx = new AC());
+    if (ctx.state === 'suspended') ctx.resume();
+    const clop = (t, vol) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'sine'; o.frequency.setValueAtTime(180, t);
+      o.frequency.exponentialRampToValueAtTime(70, t + 0.07);
+      g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+      o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + 0.1);
+    };
+    hoofTimer = setInterval(() => {
+      const t = ctx.currentTime;
+      clop(t, 0.25); clop(t + 0.09, 0.18); clop(t + 0.20, 0.22); clop(t + 0.29, 0.15);
+    }, 420);
+  } catch (_) {}
+}
+function stopHoofbeats() { if (hoofTimer) { clearInterval(hoofTimer); hoofTimer = null; } }
+
 export default function HorseRace({ participants, duration, mode, onFinish }) {
   const canvasRef = useRef(null);
   const [running, setRunning] = useState(false);
@@ -122,7 +144,7 @@ export default function HorseRace({ participants, duration, mode, onFinish }) {
       const finishedCount = horses.filter(h => h.finishAt !== null).length;
       const need = mode === 'kado' ? Math.min(10, horses.length) : 1;
       if (runningRef.current && finishedCount >= need && !doneRef.current) {
-        doneRef.current = true; runningRef.current = false; setRunning(false);
+        doneRef.current = true; runningRef.current = false; setRunning(false); stopHoofbeats();
         const ranked = [...horses].sort((a, b) => (a.finishAt ?? 1e15) - (b.finishAt ?? 1e15) || b.progress - a.progress).map(h => h.name);
         setTimeout(() => onFinish(ranked), 600);
       }
@@ -136,7 +158,7 @@ export default function HorseRace({ participants, duration, mode, onFinish }) {
     <div className="absolute inset-0 bg-sky-300">
       <canvas ref={canvasRef} className="w-full h-full" />
       {!running && (
-        <button onClick={() => { setup(); runningRef.current = true; setRunning(true); }}
+        <button onClick={() => { setup(); runningRef.current = true; setRunning(true); startHoofbeats(); }}
           className="absolute bottom-24 left-1/2 -translate-x-1/2 z-40 px-8 py-4 rounded-2xl bg-amber-400 text-slate-900 font-black text-lg shadow-xl hover:scale-105 transition">
           🏇 MULAI PACUAN
         </button>

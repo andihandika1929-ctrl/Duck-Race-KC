@@ -326,6 +326,7 @@ export default function App() {
       )}
       {/* HUD & Control Panels */}
       <ControlPanel
+        mode={mode}
         raceState={raceState}
         duration={duration}
         setDuration={setDuration}
