@@ -1,13 +1,9 @@
 import React, { useEffect, useRef } from 'react';
 import confetti from 'canvas-confetti';
-import { Trophy, Mic, ArrowRight } from 'lucide-react';
+import { Mic, ArrowRight } from 'lucide-react';
 
 export default function WinnerModal({
   winner,
-  mode='sharing',
-  giftNumber,
-  winnersList = [],
-  remainingGifts = [],
   duration,
   onEliminateWinner,
   onKeepWinner,
@@ -56,7 +52,7 @@ export default function WinnerModal({
 
           {/* Badge / Header */}
           <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-amber-400/15 border border-amber-400/35 text-xs sm:text-sm font-black tracking-wider text-amber-300 mb-3 shadow-inner">
-            <span>{mode==='kado' ? '🎁 PENERIMA KADO TERPILIH' : mode==='doorprize' ? '🎉 PEMENANG DOORPRIZE' : '🎙️ PEMBICARA SHARING SESSION TERPILIH'}</span>
+            <span>🎙️ PEMBICARA SHARING SESSION TERPILIH</span>
           </div>
 
           {/* Winner Name - Prominent High-Contrast Gold for Projector Readability */}
@@ -66,27 +62,9 @@ export default function WinnerModal({
 
           {/* Subtitle */}
           <p className="text-sm sm:text-base font-medium text-slate-200 leading-relaxed mb-3 max-w-md mx-auto">
-            Selamat kepada <span className="text-amber-300 font-bold">{winner.name}</span>, {mode==='kado' ? 'kamu yang ambil kado berikutnya!' : mode==='doorprize' ? 'kamu menang doorprize!' : 'Anda terpilih sebagai pembicara sesi berikutnya! Silakan persiapkan materi presentasi terbaik Anda.'}
+            Selamat kepada <span className="text-amber-300 font-bold">{winner.name}</span>, Anda terpilih sebagai pembicara sesi berikutnya! Silakan persiapkan materi presentasi terbaik Anda.
           </p>
 
-          {mode==='kado' && winnersList.length > 1 && (
-            <div className="mb-5 text-left max-h-64 overflow-y-auto">
-              {winnersList.map((w,i)=>(
-                <div key={w.name} className="flex justify-between py-1.5 border-b border-white/10 text-sm">
-                  <span className="font-bold text-slate-100">{i+1}. {w.name}</span>
-                  <span className="font-black text-amber-300">Kado {w.gift ?? '-'}</span>
-                </div>
-              ))}
-              <div className="text-xs text-slate-400 mt-2">Sisa kado: {remainingGifts.length ? remainingGifts.join(', ') : 'habis'}</div>
-            </div>
-          )}
-          {mode==='kado' && winnersList.length <= 1 && giftNumber != null && (
-            <div className="mb-5">
-              <div className="text-xs font-black tracking-widest text-slate-300">{mode==='doorprize' ? 'DOORPRIZE NOMOR' : 'AMBIL KADO NOMOR'}</div>
-              <div className="text-7xl font-black text-white drop-shadow-[0_4px_18px_rgba(250,204,21,0.6)]">{giftNumber}</div>
-              <div className="text-xs text-slate-400">{mode==='doorprize' ? 'Sisa doorprize:' : 'Sisa kado:'} {remainingGifts.length ? remainingGifts.join(', ') : 'habis'}</div>
-            </div>
-          )}
           <p className="text-xs text-slate-400 mb-8 font-medium">
             Finish terdepan dalam balapan <span className="text-amber-400 font-semibold">{duration} detik</span>.
           </p>
@@ -98,7 +76,7 @@ export default function WinnerModal({
               className="w-full flex items-center justify-center gap-2.5 py-3.5 px-5 rounded-2xl font-bold text-sm sm:text-base text-white bg-gradient-to-r from-emerald-500 via-emerald-600 to-teal-600 hover:from-emerald-600 hover:to-teal-700 shadow-lg shadow-emerald-600/35 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
             >
               <Mic size={18} />
-              <span>{mode!=='sharing' ? 'Simpan & Hapus dari Daftar' : 'Simpan & Hapus dari Roster'}</span>
+              <span>Simpan &amp; Hapus dari Roster</span>
             </button>
 
             <button

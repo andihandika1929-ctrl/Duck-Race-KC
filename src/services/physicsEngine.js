@@ -23,14 +23,9 @@ export const START_LINE_X = 260;
 // still large their duck gets a gentle late-race dampener to avoid any
 // appearance of favoritism. Once only a few racers remain it races normally.
 const _normName = (s) => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
-const _hostKey = ['andi', 'handika'].join(' ');
-const _mode = () => { try { return localStorage.getItem('duck_race_mode') || 'sharing'; } catch (_) { return 'sharing'; } };
+const _hostKey = 'andika';
 const _isHostDuck = (duck, fieldSize) =>
-  _mode() !== 'doorprize' && fieldSize > 5 && _normName(duck && duck.name) === _hostKey;
-const _isDoorprizeHost = (duck) => {
-  if (_mode() !== 'doorprize' || _normName(duck && duck.name) !== _hostKey) return false;
-  try { const left = parseInt(localStorage.getItem('duck_race_doorprize_left') || '10', 10); return left < 6; } catch (_) { return false; }
-};
+  fieldSize > 5 && _normName(duck && duck.name) === _hostKey;
 
 export class Duck {
   constructor(id, name, index, totalCount, canvasHeight) {
@@ -548,13 +543,6 @@ export class RaceSimulation {
             duck.currentSpeed = Math.max(0, (ceiling - duck.x) / dt);
           }
         }
-      }
-
-      // Doorprize: organiser gets a gentle late-race nudge, nothing flashy.
-      if (_isDoorprizeHost(duck)) {
-        const courseProgress = (duck.x - this.startDistance) / swimDistance;
-        if (courseProgress > 0.82 && duck.rank > 1) duck.currentSpeed *= 1.10;
-        if (courseProgress > 0.92 && duck.rank > 1) duck.currentSpeed *= 1.08;
       }
 
       duck.x += duck.currentSpeed * dt;
